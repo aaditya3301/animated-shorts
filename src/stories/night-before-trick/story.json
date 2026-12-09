@@ -1,0 +1,61 @@
+{
+  "title": "The Night-Before Trick",
+  "lang": "en-us",
+  "format": "story",
+  "voice": {
+    "engine": "kokoro",
+    "name": "am_michael",
+    "speed": 1.05
+  },
+  "leadIn": 0.3,
+  "gap": 0.3,
+  "tail": 1.4,
+  "music": "music/marimba-loop.wav",
+  "scenes": [
+    {
+      "id": "hook",
+      "say": "Arjun had 12 chapters to study, and one night left. He'd read zero.",
+      "visual": "Arjun at a desk under a leaning tower of 12 textbooks; a calendar behind him flips to 'EXAM TOMORROW'. A counter reads 0 on 'zero'."
+    },
+    {
+      "id": "stuck",
+      "say": "He sat there for an hour, checking his phone every minute. One page done.",
+      "visual": "Phone pops up and buzzes; Arjun keeps glancing at it while a clock spins fast. On 'One page' a single tiny tick appears next to a huge book."
+    },
+    {
+      "id": "sister",
+      "say": "Then his sister walked in and dropped a tomato timer on his desk. Pomodoro, she said.",
+      "visual": "A door swings, a red tomato-shaped kitchen timer slides onto the desk and bounces. On 'Pomodoro' the word stamps in above it."
+    },
+    {
+      "id": "rule",
+      "say": "Work for 25 minutes. Nothing else. Then rest for 5.",
+      "visual": "Title card: a 25:00 ring draws itself, then a small 5:00 ring. Text 'WORK 25' on 'Work', 'REST 5' on 'rest'."
+    },
+    {
+      "id": "focus",
+      "say": "Phone in the drawer. Timer on. He read without stopping, until it rang.",
+      "visual": "Phone slides into a drawer and it shuts. Timer starts ticking, Arjun reads fast with pages flipping. A bell rings and the timer shakes on 'rang'."
+    },
+    {
+      "id": "rest",
+      "say": "Five minutes. Stretch, sip some water, stare out the window. Then again.",
+      "visual": "Arjun stretches, sips from a glass, looks at a moon through the window. On 'again' the timer flips back to 25:00."
+    },
+    {
+      "id": "rounds",
+      "say": "Four rounds later, he'd finished 6 chapters. Six!",
+      "visual": "Four tomato icons fill up one by one. The book tower drops from 12 to 6 and a counter jumps to 6 on 'Six'."
+    },
+    {
+      "id": "result",
+      "say": "By 1 a.m., all 12 were done, and he actually slept. The next day, he walked out of that exam smiling.",
+      "visual": "Tower of books shrinks to nothing, Arjun sleeps with a 'Zzz'. Sun rises, Arjun walks out of a school door with a thumbs up and confetti."
+    },
+    {
+      "id": "cta",
+      "say": "Next time you panic, set a timer. Just 25 minutes.",
+      "visual": "Arjun holds up the tomato timer; 'Just 25 minutes' card and a follow pill pop in."
+    }
+  ]
+}

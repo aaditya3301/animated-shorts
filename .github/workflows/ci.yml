@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: npm ci
+      - name: Typecheck Remotion project
+        run: npm run typecheck
+      - name: Check JavaScript syntax
+        run: for f in app/*.mjs app/lib/*.mjs scripts/*.mjs app/web/app.js; do node --check "$f"; done
+      - name: Check Python syntax
+        run: python -m py_compile scripts/voice.py scripts/sounds.py
+      - name: Validate JSON manifests
+        run: for f in .claude-plugin/*.json shorts.config.json src/stories/*/story.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done

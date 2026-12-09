@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Animated Shorts</title>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/styles.css" />
+	</head>
+	<body>
+		<div class="shell">
+			<aside class="sidebar">
+				<a class="brand" href="#/library">
+					<img src="/favicon.svg" alt="" width="28" height="28" />
+					<span>Animated Shorts</span>
+				</a>
+				<nav class="nav">
+					<a href="#/library" data-nav="library"><i data-icon="grid"></i>Library</a>
+					<a href="#/create" data-nav="create"><i data-icon="plus"></i>New video</a>
+					<a href="#/activity" data-nav="activity"><i data-icon="pulse"></i>Activity <span class="badge" id="activeCount" hidden></span></a>
+					<a href="#/settings" data-nav="settings"><i data-icon="sliders"></i>Settings</a>
+				</nav>
+				<div class="sidebar-foot">
+					<div class="now" id="nowRunning" hidden></div>
+					<div class="model-pill" title="All writing steps run on Claude Sonnet through your Claude Code login">
+						<span class="dot"></span> Claude Sonnet
+					</div>
+					<div class="health" id="health"><span class="dot"></span><span>Checking system…</span></div>
+				</div>
+			</aside>
+			<main class="main" id="view" tabindex="-1"></main>
+		</div>
+		<div class="toasts" id="toasts" aria-live="polite"></div>
+		<dialog id="confirm" class="dialog">
+			<form method="dialog">
+				<h3 id="confirmTitle"></h3>
+				<p id="confirmBody"></p>
+				<div class="row end">
+					<button value="cancel" class="btn ghost">Cancel</button>
+					<button value="ok" class="btn danger" id="confirmOk">Delete</button>
+				</div>
+			</form>
+		</dialog>
+		<script type="module" src="/app.js"></script>
+	</body>
+</html>

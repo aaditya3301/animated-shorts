@@ -1,0 +1,324 @@
+"""Voice step: story.json -> narration.wav + timeline.json.
+
+For every scene in src/stories/<slug>/story.json this script
+  1. speaks the narration (Kokoro on CPU for English, edge-tts for Hindi),
+  2. gets a start/end time for every word,
+  3. joins the scenes into one narration track with a short gap between them,
+  4. writes public/stories/<slug>/narration.wav and src/stories/<slug>/timeline.json.
+
+The Remotion composition reads timeline.json, so scene lengths always follow the voice.
+
+Usage:  .venv/Scripts/python scripts/voice.py <slug> [--force]
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import difflib
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+
+ROOT = Path(__file__).resolve().parent.parent
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+SR = 24000  # Kokoro's native rate; edge audio is resampled to it.
+
+
+
+def load_config() -> dict:
+    """shorts.config.json, then shorts.config.local.json on top (same rules as scripts/config.mjs)."""
+    def merge(a: dict, b: dict) -> dict:
+        out = dict(a)
+        for k, v in b.items():
+            out[k] = merge(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v
+        return out
+
+    cfg: dict = {}
+    for name in ("shorts.config.json", "shorts.config.local.json"):
+        f = ROOT / name
+        if f.exists():
+            cfg = merge(cfg, json.loads(f.read_text(encoding="utf-8")))
+    return cfg
+
+
+CONFIG = load_config()
+WHISPER_BIN = os.environ.get("WHISPER_BIN", CONFIG.get("whisper", {}).get("bin", "whisper-cli"))
+_wm = os.environ.get("WHISPER_MODEL_EN", CONFIG.get("whisper", {}).get("model", "models/ggml-base.en.bin"))
+WHISPER_MODEL_EN = str(_wm if Path(_wm).is_absolute() else ROOT / _wm)
+
+
+# ---------------------------------------------------------------- text helpers
+
+def script_words(text: str) -> list[str]:
+    return text.split()
+
+
+def norm(word: str) -> str:
+    return re.sub(r"[^\w\u0900-\u097F]", "", word.lower())
+
+
+# ---------------------------------------------------------------- engines
+
+_kokoro = None
+
+
+def kokoro_say(text: str, voice: str, speed: float, lang: str) -> np.ndarray:
+    global _kokoro
+    if _kokoro is None:
+        from kokoro_onnx import Kokoro
+
+        _kokoro = Kokoro(
+            str(ROOT / "models" / "kokoro-v1.0.onnx"),
+            str(ROOT / "models" / "voices-v1.0.bin"),
+        )
+    samples, sr = _kokoro.create(text, voice=voice, speed=speed, lang=lang)
+    assert sr == SR, sr
+    return samples.astype(np.float32)
+
+
+def edge_say(text: str, voice: str, speed: float) -> tuple[np.ndarray, list[dict]]:
+    """edge-tts: returns audio + word timings straight from the service."""
+    import edge_tts
+
+    rate = f"{round((speed - 1) * 100):+d}%"
+
+    async def run():
+        com = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+        audio = bytearray()
+        words = []
+        async for chunk in com.stream():
+            if chunk["type"] == "audio":
+                audio.extend(chunk["data"])
+            elif chunk["type"] == "WordBoundary":
+                s = chunk["offset"] / 1e7
+                words.append({"w": chunk["text"], "s": s, "e": s + chunk["duration"] / 1e7})
+        return bytes(audio), words
+
+    mp3, words = asyncio.run(run())
+    with tempfile.TemporaryDirectory() as td:
+        src, dst = Path(td) / "a.mp3", Path(td) / "a.wav"
+        src.write_bytes(mp3)
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-i", str(src), "-ac", "1", "-ar", str(SR), str(dst)],
+            check=True,
+        )
+        samples, _ = sf.read(dst, dtype="float32")
+    return samples, words
+
+
+# ---------------------------------------------------------------- word timing
+
+def whisper_words(samples: np.ndarray) -> list[dict]:
+    """Word timings from whisper.cpp (English model already on this PC)."""
+    if (not shutil.which(WHISPER_BIN) and not Path(WHISPER_BIN).exists()) or not Path(WHISPER_MODEL_EN).exists():
+        print("  (whisper.cpp not found: caption timing will be estimated)")
+        return []
+    with tempfile.TemporaryDirectory() as td:
+        wav16 = Path(td) / "a16.wav"
+        tmp24 = Path(td) / "a24.wav"
+        sf.write(tmp24, samples, SR)
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-i", str(tmp24), "-ac", "1", "-ar", "16000",
+             "-c:a", "pcm_s16le", str(wav16)],
+            check=True,
+        )
+        out = Path(td) / "w"
+        subprocess.run(
+            [WHISPER_BIN, "-m", WHISPER_MODEL_EN, "-f", str(wav16), "-ml", "1", "-sow",
+             "-oj", "-of", str(out), "-np", "-t", "4"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        data = json.loads((out.with_suffix(".json")).read_text(encoding="utf-8"))
+    words = []
+    for seg in data.get("transcription", []):
+        t = seg["text"].strip()
+        if not t:
+            continue
+        words.append({"w": t, "s": seg["offsets"]["from"] / 1000, "e": seg["offsets"]["to"] / 1000})
+    return words
+
+
+def align(script: list[str], heard: list[dict], total: float) -> list[dict]:
+    """Give every *script* word a time, using what the recogniser heard.
+
+    Matched words copy the recogniser's time. Unmatched runs are spread evenly
+    between their matched neighbours, so spelling always comes from the script.
+    """
+    out: list[dict | None] = [None] * len(script)
+    if heard:
+        a = [norm(w) for w in script]
+        b = [norm(h["w"]) for h in heard]
+        sm = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
+        for blk in sm.get_matching_blocks():
+            for k in range(blk.size):
+                h = heard[blk.b + k]
+                out[blk.a + k] = {"w": script[blk.a + k], "s": h["s"], "e": h["e"]}
+
+    # fill the gaps by character length between known anchors
+    i = 0
+    n = len(script)
+    while i < n:
+        if out[i] is not None:
+            i += 1
+            continue
+        j = i
+        while j < n and out[j] is None:
+            j += 1
+        start = out[i - 1]["e"] if i > 0 else 0.0
+        end = out[j]["s"] if j < n else total
+        if end <= start:
+            end = start + 0.05 * (j - i)
+        chars = [max(1, len(script[k])) for k in range(i, j)]
+        tot = sum(chars)
+        t = start
+        for k, c in zip(range(i, j), chars):
+            d = (end - start) * c / tot
+            out[k] = {"w": script[k], "s": t, "e": t + d}
+            t += d
+        i = j
+    # make sure times only move forward
+    last = 0.0
+    for w in out:
+        w["s"] = max(w["s"], last)
+        w["e"] = max(w["e"], w["s"] + 0.04)
+        last = w["s"]
+    return out  # type: ignore[return-value]
+
+
+# ---------------------------------------------------------------- main
+
+def kokoro_lang(lang: str) -> str:
+    if lang.startswith("hi"):
+        return "hi"
+    if lang in ("en-gb", "en-uk"):
+        return "en-gb"
+    return "en-us"
+
+
+def speak(text: str, engine: str, vname: str, speed: float, lang: str) -> tuple[np.ndarray, list[dict]]:
+    """Returns (samples, heard words) for one piece of text."""
+    if engine == "edge":
+        return edge_say(text, vname, speed)
+    samples = kokoro_say(text, vname, speed, kokoro_lang(lang))
+    return samples, (whisper_words(samples) if lang.startswith("en") else [])
+
+
+def sample(voice: str, engine: str, lang: str) -> None:
+    """Short demo clip for the voice picker: out/samples/<voice>.wav"""
+    out = ROOT / "out" / "samples" / f"{voice}.wav"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    text = (
+        "नमस्ते! ये आपकी अगली वीडियो की आवाज़ हो सकती है।"
+        if lang.startswith("hi")
+        else "Hi! This could be the voice of your next video."
+    )
+    if engine == "edge":
+        samples, _ = edge_say(text, voice, 1.0)
+    else:
+        samples = kokoro_say(text, voice, 1.0, kokoro_lang(lang))
+    sf.write(out, samples, SR, subtype="PCM_16")
+    print(out)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("slug", nargs="?")
+    ap.add_argument("--force", action="store_true", help="re-voice every scene")
+    ap.add_argument("--sample", metavar="VOICE", help="only render a short demo of VOICE")
+    ap.add_argument("--engine", default="kokoro")
+    ap.add_argument("--lang", default="en-us")
+    args = ap.parse_args()
+
+    if args.sample:
+        return sample(args.sample, args.engine, args.lang)
+    if not args.slug:
+        ap.error("slug is required")
+
+    story_dir = ROOT / "src" / "stories" / args.slug
+    story = json.loads((story_dir / "story.json").read_text(encoding="utf-8"))
+    voice = story.get("voice", {})
+    engine = voice.get("engine", "kokoro")
+    vname = voice.get("name", "af_heart")
+    speed = float(voice.get("speed", 1.0))
+    lang = story.get("lang", "en-us")
+    lead_in = float(story.get("leadIn", 0.3))
+    gap = float(story.get("gap", 0.35))
+    tail = float(story.get("tail", 1.2))
+
+    pub = ROOT / "public" / "stories" / args.slug
+    cache = pub / "scenes"
+    cache.mkdir(parents=True, exist_ok=True)
+
+    pieces: list[np.ndarray] = [np.zeros(int(lead_in * SR), np.float32)]
+    t = lead_in
+    scenes_out = []
+    for idx, sc in enumerate(story["scenes"]):
+        text = sc["say"].strip()
+        key = hashlib.sha1(f"{engine}|{vname}|{speed}|{lang}|{text}".encode()).hexdigest()[:12]
+        wav = cache / f"{idx:02d}-{sc['id']}-{key}.wav"
+        meta = wav.with_suffix(".json")
+        if wav.exists() and meta.exists() and not args.force:
+            samples, _ = sf.read(wav, dtype="float32")
+            words = json.loads(meta.read_text(encoding="utf-8"))
+            print(f"  [cache] {sc['id']}")
+        else:
+            print(f"  [voice] {sc['id']}: {text[:60]}")
+            samples, heard = speak(text, engine, vname, speed, lang)
+            dur = len(samples) / SR
+            words = align(script_words(text), heard, dur)
+            for old in cache.glob(f"{idx:02d}-{sc['id']}-*"):
+                old.unlink()
+            sf.write(wav, samples, SR)
+            meta.write_text(json.dumps(words), encoding="utf-8")
+
+        dur = len(samples) / SR
+        hold = float(sc.get("hold", 0.0))  # extra silent seconds after this scene
+        start = t
+        audio_end = t + dur
+        is_last = idx == len(story["scenes"]) - 1
+        end = audio_end + hold + (tail if is_last else gap)
+        scenes_out.append({
+            "id": sc["id"],
+            "start": round(start if idx else 0.0, 3),
+            "voiceStart": round(start, 3),
+            "end": round(end, 3),
+            "text": text,
+            "words": [{"w": w["w"], "s": round(start + w["s"], 3), "e": round(start + w["e"], 3)} for w in words],
+        })
+        pieces.append(samples)
+        pieces.append(np.zeros(int((end - audio_end) * SR), np.float32))
+        t = end
+
+    full = np.concatenate(pieces)
+    # gentle peak normalise; final loudness is fixed in the render step
+    peak = float(np.max(np.abs(full))) or 1.0
+    full = full * min(1.0, 0.89 / peak)
+    sf.write(pub / "narration.wav", full, SR, subtype="PCM_16")
+
+    fps = int(story.get("fps", 30))
+    timeline = {
+        "slug": args.slug,
+        "title": story.get("title", args.slug),
+        "fps": fps,
+        "duration": round(t, 3),
+        "durationInFrames": int(np.ceil(t * fps)),
+        "audio": f"stories/{args.slug}/narration.wav",
+        "scenes": scenes_out,
+    }
+    (story_dir / "timeline.json").write_text(json.dumps(timeline, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(f"done: {t:.1f}s, {len(scenes_out)} scenes -> {story_dir / 'timeline.json'}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

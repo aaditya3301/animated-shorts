@@ -1,0 +1,30 @@
+{
+  "$comment": "Defaults. Put your own overrides in shorts.config.local.json (git-ignored) or change them in the app's Settings page.",
+  "claude": {
+    "bin": "claude",
+    "model": "sonnet"
+  },
+  "voice": {
+    "en": {
+      "engine": "kokoro",
+      "name": "af_heart",
+      "speed": 1.05
+    },
+    "hi": {
+      "engine": "edge",
+      "name": "hi-IN-SwaraNeural",
+      "speed": 1.0
+    }
+  },
+  "whisper": {
+    "bin": "whisper-cli",
+    "model": "models/ggml-base.en.bin"
+  },
+  "render": {
+    "concurrency": 0,
+    "crf": 18
+  },
+  "app": {
+    "port": 4321
+  }
+}

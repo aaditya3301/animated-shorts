@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "animated-shorts",
+  "displayName": "Animated Shorts",
+  "version": "0.1.0",
+  "description": "Make code-animated faceless YouTube Shorts with Remotion: script, local voiceover, word-synced captions and a reusable cartoon component library.",
+  "author": {
+    "name": "aaditya3301",
+    "url": "https://github.com/aaditya3301"
+  },
+  "homepage": "https://github.com/aaditya3301/animated-shorts",
+  "repository": "https://github.com/aaditya3301/animated-shorts",
+  "license": "MIT",
+  "skills": "./skills/",
+  "keywords": ["remotion", "video", "shorts", "youtube", "animation", "tts", "captions", "faceless"]
+}

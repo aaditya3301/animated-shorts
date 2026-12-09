@@ -1,0 +1,18 @@
+# dependencies & environments
+node_modules/
+.venv/
+__pycache__/
+
+# large or generated files
+models/
+out/
+data/
+public/stories/*/scenes/
+.remotion/
+*.log
+
+# local settings
+shorts.config.local.json
+.claude/settings.local.json
+# third-party agent skills are installed locally, not redistributed (see README)
+.claude/skills/

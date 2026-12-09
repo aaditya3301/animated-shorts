@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-marketplace.json",
+  "name": "animated-shorts",
+  "owner": {
+    "name": "aaditya3301",
+    "url": "https://github.com/aaditya3301"
+  },
+  "description": "Skills for making code-animated YouTube Shorts with Claude Code and Remotion.",
+  "plugins": [
+    {
+      "name": "animated-shorts",
+      "displayName": "Animated Shorts",
+      "source": "./",
+      "description": "Script, voice, animate and render code-animated faceless Shorts with Remotion.",
+      "author": {
+        "name": "aaditya3301",
+        "url": "https://github.com/aaditya3301"
+      },
+      "homepage": "https://github.com/aaditya3301/animated-shorts",
+      "repository": "https://github.com/aaditya3301/animated-shorts",
+      "license": "MIT",
+      "keywords": ["remotion", "video", "shorts", "youtube", "animation"],
+      "category": "Design",
+      "tags": ["video", "shorts", "animation", "remotion"]
+    }
+  ]
+}

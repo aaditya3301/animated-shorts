@@ -1,0 +1,61 @@
+{
+  "title": "The 2-Minute Rule",
+  "lang": "en-us",
+  "format": "life-hack",
+  "voice": {
+    "engine": "kokoro",
+    "name": "af_heart",
+    "speed": 1.05
+  },
+  "leadIn": 0.3,
+  "gap": 0.3,
+  "tail": 1.4,
+  "music": "music/marimba-loop.wav",
+  "scenes": [
+    {
+      "id": "hook",
+      "say": "Ravi had 47 unfinished tasks. Then one tiny rule fixed it.",
+      "visual": "Ravi stands under a tall wobbling pile of sticky notes; a red counter ticks up to 47. On 'tiny rule' the pile freezes and a small glowing card drops in."
+    },
+    {
+      "id": "phone",
+      "say": "Every morning, he opened his to-do list... then opened his phone instead.",
+      "visual": "List slides in, Ravi looks at it, then it slides away and a phone pops up; he scrolls, a clock spins fast behind him."
+    },
+    {
+      "id": "why",
+      "say": "It's not laziness. Big tasks feel heavy, so your brain just says: later.",
+      "visual": "'LAZY?' gets crossed out. A huge weight block labelled TASK lands next to Ravi. A brain bubble says LATER with a stamp."
+    },
+    {
+      "id": "rule",
+      "say": "So he tried the two-minute rule. If it takes less than two minutes, do it right now.",
+      "visual": "Title card: a 2:00 timer ring draws itself, text 'THE 2-MINUTE RULE', then '< 2 min = do it NOW'."
+    },
+    {
+      "id": "small",
+      "say": "Reply to that message. Wash that one cup. Throw the clothes in the basket.",
+      "visual": "Three quick vignettes as a checklist; each item gets ticked exactly when its word is spoken."
+    },
+    {
+      "id": "big",
+      "say": "Big task? Just do the first two minutes. Open the laptop. Write one line.",
+      "visual": "The big TASK block shrinks to a small step. Laptop opens, one line types out."
+    },
+    {
+      "id": "momentum",
+      "say": "Starting is the hardest part. Once you start, you keep going.",
+      "visual": "Ravi pushes a ball up a little bump; once over, it rolls on its own and a progress bar fills."
+    },
+    {
+      "id": "result",
+      "say": "One week later, his list went from 47 to just 3.",
+      "visual": "Counter rolls down 47 to 3, sticky pile collapses, Ravi cheers, confetti."
+    },
+    {
+      "id": "cta",
+      "say": "Try it once today. And follow for more tiny life hacks.",
+      "visual": "Ravi waves; 'Try it today' card and a follow pill."
+    }
+  ]
+}
