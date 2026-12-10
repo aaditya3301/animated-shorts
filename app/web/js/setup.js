@@ -18,8 +18,8 @@ export const channelsView = async (_, query) => {
 	const opt = (arr, cur) => arr.map((x) => `<option ${x === cur ? 'selected' : ''}>${x}</option>`).join('');
 	v.innerHTML = `
 		<div class="page-head">
-			<div><h1>Channels</h1><p>Each channel has its own niche, voice, look and schedule — this is what keeps your videos from looking mass-produced.</p></div>
-			<div class="row"><select class="input" id="pick" style="max-width:220px">${channels.map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="btn" id="add">${icon('plus')} New channel</button></div>
+			<div><div class="eyebrow">Setup</div><h1>Brand settings</h1><p>Each brand has its own niche, voice, look and schedule. That keeps your videos from looking mass-produced. Connect its YouTube and Instagram on the brand page.</p></div>
+			<div class="row"><select class="input" id="pick" style="max-width:220px">${channels.map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="btn" id="add">${icon('plus')} New brand</button></div>
 		</div>
 		<form id="ch" class="settings">
 			<div class="card pad stack">
@@ -62,25 +62,27 @@ export const channelsView = async (_, query) => {
 					<label class="check-row"><input type="checkbox" name="dm_enabled" ${c.commentDm.enabled ? 'checked' : ''}> <b>Comment keyword → DM</b> on Instagram (experimental)</label>
 					<label class="field"><span>Rules <small>(KEYWORD = message, one per line; videos can add their own)</small></span><textarea class="input" name="dm_rules" rows="3" placeholder="GUIDE = Here's the free guide: https://…">${esc((c.commentDm.rules || []).map((r) => `${r.keyword} = ${r.message}`).join('\n'))}</textarea></label>
 				</div>
-				<div class="row end">${channels.length > 1 ? `<button type="button" class="btn danger" id="delCh">${icon('trash')} Delete channel</button>` : ''}<button class="btn primary">${icon('check')} Save channel</button></div>
+				<div class="row end">${channels.length > 1 ? `<button type="button" class="btn danger" id="delCh">${icon('trash')} Delete brand</button>` : ''}<button class="btn primary">${icon('check')} Save brand</button></div>
 			</div>
 		</form>`;
 	$('#pick').addEventListener('change', (e) => (location.hash = `#/channels?id=${e.target.value}`));
 	$('#add').addEventListener(
 		'click',
 		action(async () => {
-			const name = prompt('Channel name?');
+			const name = prompt('Name of the new brand?');
 			if (!name) return;
 			const n = await post('/api/channels', {name});
-			location.hash = `#/channels?id=${n.id}`;
+			window.dispatchEvent(new Event('brands-changed'));
+			location.hash = `#/brand/${n.id}`;
 		}),
 	);
 	$('#delCh')?.addEventListener(
 		'click',
 		action(async () => {
-			if (!(await confirmDialog(`Delete channel “${c.name}”?`, 'Its videos stay in the library.'))) return;
+			if (!(await confirmDialog(`Delete brand “${c.name}”?`, 'Its profile is removed. Its videos stay in the library; its YouTube and Instagram are not touched.'))) return;
 			await del(`/api/channels/${c.id}`);
-			location.hash = '#/channels';
+			window.dispatchEvent(new Event('brands-changed'));
+			location.hash = '#/home';
 		}),
 	);
 	$('#ch').addEventListener(
@@ -122,58 +124,69 @@ export const channelsView = async (_, query) => {
 						.map(([k, ...m]) => ({keyword: k.trim(), message: m.join('=').trim()})),
 				},
 			});
-			toast('Channel saved');
+			toast('Brand saved');
+			window.dispatchEvent(new Event('brands-changed'));
 		}),
 	);
 };
 
-// ------------------------------------------------------------------ accounts
+// ------------------------------------------------------------------ connections (shared keys + every brand's logins)
+const hueOf = (id) => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 17);
 export const accountsView = async () => {
 	const acc = await api('/api/accounts');
-	const y = acc.youtube;
-	const g = acc.instagram;
 	const e = acc.elevenlabs || {connected: false};
 	const v = view();
 	v.innerHTML = `
-		<div class="page-head"><div><h1>Accounts</h1><p>Connect one YouTube channel and one Instagram professional account. Tokens are encrypted with Windows DPAPI and stored outside the repo.</p></div></div>
-		${acc.dryRun ? '<div class="alert info" style="margin-bottom:14px">Dry-run mode is on — connecting works, but posts are simulated. Turn it off in Settings → Publishing.</div>' : ''}
+		<div class="page-head"><div><div class="eyebrow">Setup</div><h1>Connections</h1><p>Each brand has its own YouTube channel and Instagram account. The Google client and ElevenLabs are shared. Logins are encrypted with Windows DPAPI and stay on this PC.</p></div></div>
+		${acc.dryRun ? '<div class="alert info" style="margin-bottom:14px">Dry-run mode is on: connecting works, but posts are simulated. Turn it off in Settings → Publishing.</div>' : ''}
+		<div class="card pad" style="margin-bottom:18px">
+			<div class="section-title"><h2>${icon('tv')} Brand accounts</h2><span class="small muted">connect each brand on its own page</span></div>
+			<div class="conn-table">
+				${acc.brands
+					.map(
+						(b) => `<a class="conn-row" href="#/brand/${esc(b.id)}">
+							<span class="avatar" style="width:34px;height:34px;font-size:13px;--h:${hueOf(b.id)}">${esc(
+								String(b.name)
+									.split(/\s+/)
+									.slice(0, 2)
+									.map((w) => w[0]?.toUpperCase() || '')
+									.join(''),
+							)}</span>
+							<b>${esc(b.name)}</b>
+							<span class="plat-chip youtube ${b.youtube?.connected ? 'on' : 'off'}">${icon('youtube')}<span>${b.youtube?.connected ? esc(b.youtube.channel?.title || 'connected') : 'not connected'}</span></span>
+							<span class="plat-chip instagram ${b.instagram?.connected ? 'on' : 'off'}">${icon('instagram')}<span>${b.instagram?.connected ? `@${esc(b.instagram.username || '')}` : 'not connected'}</span></span>
+							<span class="small muted">Manage →</span>
+						</a>`,
+					)
+					.join('')}
+			</div>
+		</div>
 		<div class="two">
 			<div class="card pad stack">
-				<div class="section-title"><h2>${icon('youtube')} YouTube</h2>${y.connected ? '<span class="pill done">connected</span>' : '<span class="pill draft">not connected</span>'}</div>
-				${
-					y.connected
-						? `<p>Channel: <b>${esc(y.channel?.title || '')}</b></p>${y.missingScopes?.length ? `<div class="alert warn">Missing permissions: ${esc(y.missingScopes.join(', '))} — reconnect and tick every box.</div>` : ''}<div class="row"><button class="btn" id="ytConnect">${icon('refresh')} Reconnect</button><button class="btn danger" id="ytOff">Disconnect</button></div>`
-						: `<ol class="guide">
-							<li>Open <a href="https://console.cloud.google.com/" target="_blank">Google Cloud Console</a> → create a project.</li>
-							<li>APIs & Services → Library → enable <b>YouTube Data API v3</b> and <b>YouTube Analytics API</b>.</li>
-							<li>OAuth consent screen → User type <b>External</b> (or Personal if offered) → add yourself as a test user → then <b>Publish app → In production</b> (otherwise you must reconnect every 7 days).</li>
-							<li>Credentials → Create credentials → <b>OAuth client ID</b> → Application type <b>Desktop app</b> → Download JSON.</li>
-							<li>Paste the JSON below, then Connect and approve in the browser.</li>
-						</ol>
-						<label class="field"><span>OAuth client JSON ${y.configured ? '<span class="pill done">saved</span>' : ''}</span><textarea class="input mono" id="ytJson" rows="4" placeholder='{"installed":{"client_id":"…","client_secret":"…"}}'></textarea></label>
-						<div class="row end"><button class="btn" id="ytSave">${icon('check')} Save client</button><button class="btn primary" id="ytConnect" ${y.configured ? '' : 'disabled'}>${icon('youtube')} Connect YouTube</button></div>`
-				}
+				<div class="section-title"><h2>${icon('youtube')} Google OAuth client <span class="small muted">shared</span></h2>${acc.youtubeClient ? '<span class="pill done">saved</span>' : '<span class="pill draft">not set</span>'}</div>
+				<ol class="guide">
+					<li>Open <a href="https://console.cloud.google.com/" target="_blank">Google Cloud Console</a> → create a project.</li>
+					<li>Enable <b>YouTube Data API v3</b> and <b>YouTube Analytics API</b>.</li>
+					<li>OAuth consent screen: User type <b>External</b>, add yourself as a test user, fill in Branding (home page + privacy policy), then <b>Publish app → In production</b>.</li>
+					<li>Credentials → <b>OAuth client ID</b> → <b>Desktop app</b> → Download JSON, paste it below.</li>
+					<li>Then open each brand and click <b>Connect YouTube</b>. One Google account can own several channels; pick the right one each time.</li>
+				</ol>
+				<label class="field"><span>OAuth client JSON</span><textarea class="input mono" id="ytJson" rows="3" placeholder='{"installed":{"client_id":"…","client_secret":"…"}}'></textarea></label>
+				<div class="row end"><button class="btn primary" id="ytSave">${icon('check')} Save client</button></div>
 			</div>
 			<div class="card pad stack">
-				<div class="section-title"><h2>${icon('instagram')} Instagram</h2>${g.connected ? '<span class="pill done">connected</span>' : '<span class="pill draft">not connected</span>'}</div>
-				${
-					g.connected
-						? `<p>Account: <b>@${esc(g.username || '')}</b> (${esc(g.account_type || '')}) · token ${g.daysLeft != null ? `expires in <b>${g.daysLeft} days</b> (auto-refreshed)` : 'does not expire'}</p><div class="row"><button class="btn" id="igRefresh">${icon('refresh')} Refresh token</button><button class="btn danger" id="igOff">Disconnect</button></div>`
-						: `<ol class="guide">
-							<li>Make your Instagram a <b>Professional</b> account (Creator or Business): Settings → Account type.</li>
-							<li>Go to <a href="https://developers.facebook.com/apps" target="_blank">Meta for Developers</a> → Create app → type <b>Business</b> → add the <b>Instagram</b> product.</li>
-							<li>Instagram → <b>API setup with Instagram business login</b> → Add account → log in with your Instagram → <b>Generate token</b>.</li>
-							<li>Paste the token below. (No app review is needed for your own account.)</li>
-						</ol>
-						<label class="field"><span>Access token</span><input class="input mono" id="igToken" placeholder="IGAA…"></label>
-						<details><summary class="small">Using a Facebook-login / system-user token instead?</summary><div class="form-grid" style="margin-top:8px"><label class="field"><span>Host</span><select class="input" id="igHost"><option value="graph.instagram.com">graph.instagram.com</option><option value="graph.facebook.com">graph.facebook.com</option></select></label><label class="field"><span>IG user id</span><input class="input" id="igUser" placeholder="1784…"></label></div></details>
-						<div class="row end"><button class="btn primary" id="igSave">${icon('instagram')} Connect Instagram</button></div>`
-				}
+				<div class="section-title"><h2>${icon('instagram')} Getting an Instagram token</h2><span class="small muted">once per brand</span></div>
+				<ol class="guide">
+					<li>Make the Instagram account <b>Professional</b> (Creator or Business).</li>
+					<li><a href="https://developers.facebook.com/apps" target="_blank">Meta for Developers</a> → your app → <b>Instagram → API setup with Instagram business login</b>.</li>
+					<li><b>Add account</b> → log in with that brand's Instagram → <b>Generate token</b>. Check the permissions include content publish, insights, comments and messages.</li>
+					<li>Open the brand in this app and paste the token under Instagram. It renews itself before the 60 days run out.</li>
+				</ol>
 				<p class="small muted">Posting a Reel needs a public video URL for a minute: the app opens a temporary Cloudflare tunnel that only serves that one file, then closes it.</p>
 			</div>
 		</div>
 		<div class="card pad stack">
-			<div class="section-title"><h2>${icon('mic')} ElevenLabs voices <span class="small muted">optional</span></h2>${e.connected ? '<span class="pill done">connected</span>' : '<span class="pill draft">not connected</span>'}</div>
+			<div class="section-title"><h2>${icon('mic')} ElevenLabs voices <span class="small muted">shared, optional</span></h2>${e.connected ? '<span class="pill done">connected</span>' : '<span class="pill draft">not connected</span>'}</div>
 			${
 				e.connected
 					? `${
@@ -181,48 +194,22 @@ export const accountsView = async () => {
 								? `<p>Plan <b>${esc(e.tier)}</b> · <b>${e.used.toLocaleString()}</b> of ${e.limit.toLocaleString()} credits used this month · resets ${esc(fmtWhen(e.resetAt))}</p>
 						<div class="meter"><span style="width:${Math.min(100, (e.used / e.limit) * 100).toFixed(1)}%"></span></div>
 						<p class="small muted">About <b>${e.videosLeft}</b> more 45-second voice-overs this month (~850 credits each on Multilingual v2 or v4, half that on Flash/Turbo). Cached scenes are never billed twice.</p>`
-								: `<p class="small muted">Connected. ${esc(e.error || '')} (Give the key the “User: read” permission to see your credit balance here.)</p>`
+								: `<p class="small muted">Connected. ${esc(e.error || '')}</p>`
 						}
-						<p class="small">Your ElevenLabs voices now appear first (★) in every voice picker. Choose the default and the model in <a href="#/settings">Settings</a>.</p>
 						<div class="row"><button class="btn danger" id="elOff">Disconnect</button></div>`
-					: `<p class="muted">Studio-quality English (and Hindi) narration. Without it the app uses the free offline Kokoro voices.</p>
-						<ol class="guide">
-							<li>Sign in at <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank">elevenlabs.io → Developers → API keys</a>.</li>
-							<li>Create a key with <b>Text to Speech</b> access, <b>Voices: read</b> and <b>User: read</b> (for the credit meter).</li>
-							<li>Paste it below. A paid plan (Starter or above) is needed to monetise videos with these voices.</li>
-						</ol>
+					: `<p class="muted">Studio-quality narration. Without it the app uses the free offline Kokoro voices.</p>
 						<label class="field"><span>API key</span><input class="input mono" id="elKey" placeholder="sk_…" autocomplete="off"></label>
 						<div class="row end"><button class="btn primary" id="elSave">${icon('check')} Connect ElevenLabs</button></div>`
 			}
 		</div>`;
-	$('#ytSave')?.addEventListener(
+	$('#ytSave').addEventListener(
 		'click',
 		action(async () => {
-			const raw = $('#ytJson').value.trim();
-			const r = await post('/api/accounts/youtube/client', {json: JSON.parse(raw)});
-			toast(r.warning || 'Client saved');
+			const r = await post('/api/accounts/youtube/client', {json: JSON.parse($('#ytJson').value.trim())});
+			toast(r.warning || 'Client saved. Now connect YouTube on each brand page.');
 			accountsView();
 		}),
 	);
-	$('#ytConnect')?.addEventListener(
-		'click',
-		action(async () => {
-			const {url} = await api('/api/accounts/youtube/connect');
-			window.open(url, '_blank');
-			toast('Approve access in the new tab, then come back here.');
-		}),
-	);
-	$('#ytOff')?.addEventListener('click', action(async () => (await post('/api/accounts/youtube/disconnect'), accountsView())));
-	$('#igSave')?.addEventListener(
-		'click',
-		action(async () => {
-			const r = await post('/api/accounts/instagram', {accessToken: $('#igToken').value, host: $('#igHost')?.value, igUserId: $('#igUser')?.value || undefined});
-			toast(`Connected @${r.username}`);
-			accountsView();
-		}),
-	);
-	$('#igRefresh')?.addEventListener('click', action(async () => (await post('/api/accounts/instagram/refresh'), toast('Token refreshed'), accountsView())));
-	$('#igOff')?.addEventListener('click', action(async () => (await post('/api/accounts/instagram/disconnect'), accountsView())));
 	$('#elSave')?.addEventListener(
 		'click',
 		action(async () => {
@@ -233,10 +220,6 @@ export const accountsView = async () => {
 		}),
 	);
 	$('#elOff')?.addEventListener('click', action(async () => (await post('/api/accounts/elevenlabs/disconnect'), (state.voices = null), accountsView())));
-	window.addEventListener('focus', function once() {
-		window.removeEventListener('focus', once);
-		if (location.hash.startsWith('#/accounts')) accountsView();
-	});
 };
 
 // ------------------------------------------------------------------ settings

@@ -5,6 +5,9 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>Animated Shorts</title>
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" />
 		<link rel="stylesheet" href="/styles.css" />
 	</head>
 	<body>
@@ -15,19 +18,20 @@
 					<span>Animated Shorts</span>
 				</a>
 				<nav class="nav">
-					<a href="#/home" data-nav="home"><i data-icon="home"></i>Home</a>
-					<div class="nav-h">Make</div>
-					<a href="#/create" data-nav="create"><i data-icon="plus"></i>New video</a>
+					<a href="#/home" data-nav="home"><i data-icon="home"></i>Overview</a>
+					<div class="nav-h">Brands <button type="button" class="nav-add" id="navAddBrand" title="New brand" aria-label="New brand">+</button></div>
+					<div class="nav-brands" id="navBrands"></div>
+					<div class="nav-h">Workspace</div>
 					<a href="#/library" data-nav="library"><i data-icon="grid"></i>Library</a>
+					<a href="#/create" data-nav="create"><i data-icon="wand"></i>Custom video</a>
 					<a href="#/ideas" data-nav="ideas"><i data-icon="bulb"></i>Ideas</a>
 					<a href="#/discover" data-nav="discover"><i data-icon="search"></i>Discover</a>
-					<div class="nav-h">Grow</div>
 					<a href="#/publish" data-nav="publish"><i data-icon="send"></i>Publish</a>
 					<a href="#/performance" data-nav="performance"><i data-icon="chart"></i>Performance</a>
 					<a href="#/activity" data-nav="activity"><i data-icon="pulse"></i>Activity <span class="badge" id="activeCount" hidden></span></a>
 					<div class="nav-h">Setup</div>
-					<a href="#/channels" data-nav="channels"><i data-icon="tv"></i>Channels</a>
-					<a href="#/accounts" data-nav="accounts"><i data-icon="key"></i>Accounts</a>
+					<a href="#/channels" data-nav="channels"><i data-icon="tv"></i>Brand settings</a>
+					<a href="#/accounts" data-nav="accounts"><i data-icon="key"></i>Connections</a>
 					<a href="#/settings" data-nav="settings"><i data-icon="sliders"></i>Settings</a>
 				</nav>
 				<div class="sidebar-foot">

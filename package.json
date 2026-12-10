@@ -17,7 +17,7 @@
     "start:dry": "node app/boot.mjs --dry-run",
     "lint": "node scripts/lint-script.mjs",
     "qa": "node scripts/qa.mjs",
-    "test": "node --test app/lib/platforms/youtube.test.mjs app/lib/platforms/instagram.test.mjs app/lib/elevenlabs.test.mjs app/lib/firstcomment.test.mjs app/lib/jobs.pick.test.mjs"
+    "test": "node --test app/lib/platforms/youtube.test.mjs app/lib/platforms/instagram.test.mjs app/lib/elevenlabs.test.mjs app/lib/firstcomment.test.mjs app/lib/jobs.pick.test.mjs app/lib/account.test.mjs"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.549",

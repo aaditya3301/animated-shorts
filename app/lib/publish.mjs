@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {ROOT} from '../../scripts/config.mjs';
 import {collection, readJson} from './store.mjs';
-import {getChannel} from './channels.mjs';
+import {getChannel, listChannels} from './channels.mjs';
+import {withAccount} from './account.mjs';
 import {nextSlot} from './schedule.mjs';
 import * as yt from './platforms/youtube.mjs';
 import {processPendingComments} from './firstcomment.mjs';
@@ -176,7 +177,7 @@ export const tick = async () => {
 			pubEvents.emit('change');
 			logPost(due.id, `${due.platform}: publishing "${due.title}"`);
 			try {
-				const res = due.platform === 'youtube' ? await publishYouTube(due) : await publishInstagram(due);
+				const res = await withAccount(due.channel, () => (due.platform === 'youtube' ? publishYouTube(due) : publishInstagram(due)));
 				posts.update(due.id, {...res, progress: 100});
 				logPost(due.id, `${due.platform}: ${res.status} ${res.url || ''}`);
 			} catch (e) {
@@ -200,8 +201,19 @@ export const startScheduler = () => {
 	setInterval(() => tick().catch(() => {}), 30000);
 	setTimeout(() => tick().catch(() => {}), 3000);
 	// keep the Instagram token fresh (refreshes when < 15 days left)
-	setInterval(() => Promise.resolve().then(() => ig.refreshIfNeeded()).catch(() => {}), 6 * 3600000);
-	setTimeout(() => Promise.resolve().then(() => ig.refreshIfNeeded()).catch(() => {}), 10000);
+	const refreshAll = () => {
+		for (const c of listChannels()) withAccount(c.id, () => Promise.resolve().then(() => ig.refreshIfNeeded())).catch(() => {});
+	};
+	setInterval(refreshAll, 6 * 3600000);
+	setTimeout(refreshAll, 10000);
 };
 
-export const accounts = async () => ({youtube: await yt.status(), instagram: await ig.status(), dryRun: yt.DRY_RUN || ig.DRY_RUN});
+/** One brand's YouTube + Instagram connection. */
+export const brandAccounts = (brandId) => withAccount(brandId, async () => ({youtube: await yt.status(), instagram: await ig.status()}));
+
+/** Every brand's connections, plus whether the shared Google OAuth client is set up. */
+export const accounts = async () => {
+	const brands = [];
+	for (const c of listChannels()) brands.push({id: c.id, name: c.name, ...(await brandAccounts(c.id))});
+	return {brands, youtubeClient: brands[0]?.youtube?.configured ?? false, dryRun: yt.DRY_RUN || ig.DRY_RUN};
+};

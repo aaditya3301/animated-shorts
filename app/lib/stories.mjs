@@ -79,6 +79,7 @@ export const summarize = (slug) => {
 	const status = video ? (newest > video.mtimeMs ? 'outdated' : 'rendered') : hasCode && timeline ? 'ready' : story ? 'draft' : 'empty';
 	return {
 		slug,
+		channel: meta.channel || meta.input?.channel || 'main', // the brand this video belongs to
 		title: story?.title || slug,
 		format: story?.format || null,
 		lang: story?.lang || null,

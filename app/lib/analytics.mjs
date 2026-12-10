@@ -1,5 +1,6 @@
 // Pull metrics for published posts, keep snapshots, compare with the channel baseline and diagnose.
 import {dataFile, readJson, writeJson} from './store.mjs';
+import {withAccount} from './account.mjs';
 import {posts} from './publish.mjs';
 import * as yt from './platforms/youtube.mjs';
 import * as ig from './platforms/instagram.mjs';
@@ -39,7 +40,9 @@ const normInstagram = (m, duration) => ({
 	duration,
 });
 
-export const syncPost = async (p) => {
+export const syncPost = (p) => withAccount(p.channel, () => syncPostForBrand(p));
+
+const syncPostForBrand = async (p) => {
 	if (!p.remoteId || p.status !== 'published') return null;
 	const meta = readJson(dataFile('..', 'src', 'stories', p.slug, 'timeline.json'), {});
 	const duration = meta.duration || null;
@@ -152,7 +155,9 @@ export const diagnose = (p) => {
 };
 
 /** Account-level originality signal (Instagram): share of reach from non-followers. */
-export const accountHealth = async () => {
+export const accountHealth = (brandId) => withAccount(brandId, accountHealthForBrand);
+
+const accountHealthForBrand = async () => {
 	try {
 		const r = await ig.fetchAccountReach({days: 14});
 		const share = r.total ? r.nonFollower / r.total : null;

@@ -11,13 +11,14 @@ import {activeJobFor, activeJobs, cancel, enqueue, events, getJob, ideas, listJo
 import {deleteStory, isSlug, listStories, readMeta, slugify, storyDetail, writeMeta} from './lib/stories.mjs';
 import {CAPTIONS, FORMATS, THEMES, deleteChannel, engineFor, getChannel, getResearch, listChannels, saveChannel} from './lib/channels.mjs';
 import {getDiscovery, listDiscoveries} from './lib/discover.mjs';
-import {accounts, cancelPost, posts, pubEvents, publicFileFor, readPackage, reschedule, retryPost, schedule, setServerPort, startScheduler, tick} from './lib/publish.mjs';
+import {accounts, brandAccounts, cancelPost, posts, pubEvents, publicFileFor, readPackage, reschedule, retryPost, schedule, setServerPort, startScheduler, tick} from './lib/publish.mjs';
 import {accountHealth, diagnose, getAnalytics, startAnalytics, syncAll} from './lib/analytics.mjs';
 import {dmLog, pollComments, startAutomations} from './lib/automations.mjs';
 import {dataFile, readJson, writeJson} from './lib/store.mjs';
 import * as yt from './lib/platforms/youtube.mjs';
 import * as ig from './lib/platforms/instagram.mjs';
 import * as el from './lib/elevenlabs.mjs';
+import {withAccount} from './lib/account.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -197,32 +198,142 @@ const fullStory = (slug) => {
 	};
 };
 
-const dashboard = async () => {
-	const stories = listStories();
-	const allPosts = posts.all();
+const UPCOMING = ['scheduled', 'uploading', 'publishing', 'queued-on-platform'];
+const DAY = 86400000;
+const latestMetrics = (p) => getAnalytics(p.id).snapshots.at(-1)?.metrics || {};
+/** The brand kit logo (npm run brand) if one was made for this brand name. */
+const brandLogo = (name) => {
+	const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+	const f = path.join(ROOT, 'out', 'brand', slug, 'logo.png');
+	return fs.existsSync(f) ? fileUrl(f) : null;
+};
+const viewsOf = (list) => list.reduce((a, p) => a + (latestMetrics(p).views || 0), 0);
+
+/** Views gained per day over the last `days` days, from the analytics snapshots of these posts. */
+const dailyViews = (list, days = 14) => {
+	const series = list.map((p) => getAnalytics(p.id).snapshots.map((x) => [x.at, x.metrics?.views || 0]));
+	const totalAt = (t) => series.reduce((a, snaps) => a + snaps.filter(([at]) => at <= t).reduce((m, [, v]) => Math.max(m, v), 0), 0);
+	const end = new Date();
+	end.setHours(23, 59, 59, 999);
+	const out = [];
+	for (let i = days - 1; i >= 0; i--) {
+		const t = end.getTime() - i * DAY;
+		out.push({day: new Date(t).toISOString().slice(0, 10), views: Math.max(0, totalAt(t) - totalAt(t - DAY))});
+	}
+	return out;
+};
+
+const brandSummary = (c, {stories, allPosts, acc, jobs}) => {
 	const now = Date.now();
-	const scheduledSlugs = new Set(allPosts.filter((p) => !['failed', 'cancelled'].includes(p.status)).map((p) => p.slug));
-	const needsApproval = stories.filter((s) => s.status === 'rendered' && !scheduledSlugs.has(s.slug));
-	const upcoming = allPosts.filter((p) => ['scheduled', 'uploading', 'publishing', 'queued-on-platform'].includes(p.status)).sort((a, b) => a.scheduledAt - b.scheduledAt).slice(0, 8);
-	const published = allPosts.filter((p) => p.status === 'published');
-	const week = published.filter((p) => (p.publishedAt || 0) > now - 7 * 86400000);
-	const sum = (k) => week.reduce((a, p) => a + (getAnalytics(p.id).snapshots.at(-1)?.metrics?.[k] || 0), 0);
-	const acc = await accounts();
-	const alerts = [];
-	if (acc.instagram.connected && acc.instagram.daysLeft != null && acc.instagram.daysLeft < 10) alerts.push(`Instagram token expires in ${acc.instagram.daysLeft} days — refresh it in Accounts.`);
-	if (allPosts.some((p) => p.status === 'failed')) alerts.push(`${allPosts.filter((p) => p.status === 'failed').length} post(s) failed — see Publish.`);
-	if (acc.dryRun) alerts.push('Dry-run mode is on: nothing is really posted (Settings → Publishing).');
+	const ps = allPosts.filter((p) => (p.channel || 'main') === c.id);
+	const st = stories.filter((x) => x.channel === c.id);
+	const taken = new Set(ps.filter((p) => !['failed', 'cancelled'].includes(p.status)).map((p) => p.slug));
+	const published = ps.filter((p) => p.status === 'published');
+	const upcoming = ps.filter((p) => UPCOMING.includes(p.status)).sort((x, y) => x.scheduledAt - y.scheduledAt);
+	const a = acc.brands.find((x) => x.id === c.id) || {};
 	return {
-		channels: listChannels().map((c) => ({id: c.id, name: c.name, inbox: ideas.all().filter((i) => i.channel === c.id && i.status === 'inbox').length})),
-		queued: activeJobs().filter((j) => j.type === 'auto').length,
-		counts: {videos: stories.length, rendered: stories.filter((s) => s.status === 'rendered').length, ideas: ideas.all().filter((i) => i.status === 'inbox').length, published: published.length},
-		needsApproval: needsApproval.slice(0, 8),
-		upcoming,
-		activeJobs: activeJobs(),
-		week: {posts: week.length, views: sum('views'), likes: sum('likes'), shares: sum('shares')},
+		id: c.id,
+		name: c.name,
+		niche: c.niche,
+		theme: c.theme,
+		language: c.language,
+		slots: c.posting.slots,
+		timezone: c.posting.timezone,
+		logo: brandLogo(c.name),
+		youtube: {connected: !!a.youtube?.connected, title: a.youtube?.channel?.title || null, thumbnail: a.youtube?.channel?.thumbnail || null, missingScopes: a.youtube?.missingScopes || []},
+		instagram: {connected: !!a.instagram?.connected, username: a.instagram?.username || null, daysLeft: a.instagram?.daysLeft ?? null},
+		ideas: ideas.all().filter((i) => i.channel === c.id && i.status === 'inbox').length,
+		videos: st.length,
+		ready: st.filter((x) => x.status === 'rendered' && !taken.has(x.slug)).length,
+		making: jobs.filter((j) => ['auto', 'create'].includes(j.type) && (j.input?.channel || 'main') === c.id).length,
+		scheduled: upcoming.length,
+		nextPost: upcoming[0] ? {at: upcoming[0].scheduledAt, title: upcoming[0].title, platform: upcoming[0].platform} : null,
+		published: published.length,
+		views: viewsOf(published),
+		views7: viewsOf(published.filter((p) => (p.publishedAt || 0) > now - 7 * DAY)),
+		failed: ps.filter((p) => p.status === 'failed').length,
+	};
+};
+
+const context = async () => ({stories: listStories(), allPosts: posts.all(), acc: await accounts(), jobs: activeJobs()});
+
+const dashboard = async () => {
+	const ctx = await context();
+	const brands = listChannels().map((c) => brandSummary(c, ctx));
+	const name = Object.fromEntries(brands.map((b) => [b.id, b.name]));
+	const published = ctx.allPosts.filter((p) => p.status === 'published');
+	const alerts = [];
+	for (const b of brands) {
+		if (b.instagram.connected && b.instagram.daysLeft != null && b.instagram.daysLeft < 10) alerts.push(`${b.name}: Instagram login expires in ${b.instagram.daysLeft} days. Refresh it on the brand page.`);
+		if (b.failed) alerts.push(`${b.name}: ${b.failed} post(s) failed. See Publish.`);
+		if (b.youtube.connected && b.youtube.missingScopes.length) alerts.push(`${b.name}: YouTube is missing permissions. Reconnect it and tick every box.`);
+	}
+	if (ctx.acc.dryRun) alerts.push('Dry-run mode is on: nothing is really posted (Settings → Publishing).');
+	const sum = (k) => brands.reduce((a, b) => a + (typeof k === 'function' ? k(b) : b[k]), 0);
+	return {
+		totals: {
+			brands: brands.length,
+			youtube: sum((b) => (b.youtube.connected ? 1 : 0)),
+			instagram: sum((b) => (b.instagram.connected ? 1 : 0)),
+			views: sum('views'),
+			views7: sum('views7'),
+			published: sum('published'),
+			scheduled: sum('scheduled'),
+			ready: sum('ready'),
+			making: sum('making'),
+			ideas: sum('ideas'),
+		},
+		brands,
+		daily: dailyViews(published),
+		top: published
+			.map((p) => ({id: p.id, slug: p.slug, title: p.title, platform: p.platform, brand: name[p.channel || 'main'] || p.channel, url: p.url, views: latestMetrics(p).views || 0}))
+			.sort((x, y) => y.views - x.views)
+			.slice(0, 5),
+		upcoming: ctx.allPosts
+			.filter((p) => UPCOMING.includes(p.status))
+			.sort((x, y) => x.scheduledAt - y.scheduledAt)
+			.slice(0, 8)
+			.map((p) => ({...p, brand: name[p.channel || 'main'] || p.channel})),
+		activeJobs: ctx.jobs,
 		usage: usageTotals(),
-		accounts: acc,
+		dryRun: ctx.acc.dryRun,
 		alerts,
+	};
+};
+
+const brandDetail = async (id) => {
+	if (!listChannels().some((c) => c.id === id)) throw bad('brand not found', 404);
+	const ctx = await context();
+	const c = getChannel(id);
+	const ps = ctx.allPosts.filter((p) => (p.channel || 'main') === id);
+	const taken = new Set(ps.filter((p) => !['failed', 'cancelled'].includes(p.status)).map((p) => p.slug));
+	const published = ps.filter((p) => p.status === 'published');
+	return {
+		...brandSummary(c, ctx),
+		hasResearch: !!getResearch(id),
+		readyList: ctx.stories.filter((x) => x.channel === id && x.status === 'rendered' && !taken.has(x.slug)).slice(0, 12),
+		recentVideos: ctx.stories.filter((x) => x.channel === id).slice(0, 8),
+		upcomingList: ps.filter((p) => UPCOMING.includes(p.status)).sort((x, y) => x.scheduledAt - y.scheduledAt).slice(0, 10),
+		postedList: published
+			.sort((x, y) => (y.publishedAt || 0) - (x.publishedAt || 0))
+			.slice(0, 10)
+			.map((p) => {
+				let verdict = null;
+				try {
+					verdict = diagnose(p)?.verdict || null;
+				} catch {
+					// no analytics yet
+				}
+				return {...p, metrics: latestMetrics(p), verdict};
+			}),
+		daily: dailyViews(published),
+		topIdeas: ideas
+			.all()
+			.filter((i) => i.channel === id && i.status === 'inbox')
+			.sort((x, y) => (y.score || 0) - (x.score || 0))
+			.slice(0, 3),
+		jobs: ctx.jobs.filter((j) => (j.input?.channel || 'main') === id),
+		dryRun: ctx.acc.dryRun,
 	};
 };
 
@@ -240,6 +351,7 @@ const route = (method, pattern, handler) => R.push([method, new RegExp(`^${patte
 
 route('GET', '/api/health', () => ({ok: true}));
 route('GET', '/api/dashboard', () => dashboard());
+route('GET', '/api/brands/([a-z0-9-]+)', (_, [id]) => brandDetail(id));
 
 // stories
 route('GET', '/api/stories', () => listStories().map((s) => ({...s, job: activeJobFor(s.slug)?.id || null, posts: posts.all().filter((p) => p.slug === s.slug).map((p) => ({platform: p.platform, status: p.status}))})));
@@ -417,20 +529,30 @@ route('POST', '/api/posts/([a-z0-9]+)/fix', (_, [id]) => {
 route('GET', '/api/performance', () => performance());
 route('POST', '/api/performance/sync', async () => ({synced: await syncAll()}));
 route('GET', '/api/posts/([a-z0-9]+)/analytics', (_, [id]) => ({...getAnalytics(id), diagnosis: posts.get(id) ? diagnose(posts.get(id)) : null}));
-route('GET', '/api/account-health', () => accountHealth());
+route('GET', '/api/account-health', (_, __, req) => accountHealth(queryBrand(req)));
 route('GET', '/api/dm-log', () => dmLog().slice(-200).reverse());
 route('POST', '/api/dm/poll', async () => ({sent: await pollComments()}));
 
 // accounts
+const brandOf = (id) => {
+	const b = String(id || 'main');
+	if (!listChannels().some((c) => c.id === b)) throw bad('brand not found', 404);
+	return b;
+};
+const queryBrand = (req) => brandOf(new URL(req.url, 'http://x').searchParams.get('brand'));
 route('GET', '/api/accounts', async () => ({...(await accounts()), elevenlabs: await el.status()}));
-route('POST', '/api/accounts/elevenlabs', (body) => el.connect(body.apiKey));
-route('POST', '/api/accounts/elevenlabs/disconnect', () => el.disconnect());
+route('GET', '/api/accounts/brand', (_, __, req) => {
+	const b = queryBrand(req);
+	return brandAccounts(b).then((a) => ({brand: b, ...a}));
+});
 route('POST', '/api/accounts/youtube/client', (body) => yt.setClient(body.json ?? body));
-route('GET', '/api/accounts/youtube/connect', () => ({url: yt.authUrl({redirectUri: REDIRECT}), redirectUri: REDIRECT}));
-route('POST', '/api/accounts/youtube/disconnect', () => yt.disconnect());
-route('POST', '/api/accounts/instagram', (body) => ig.connectWithToken({accessToken: String(body.accessToken || '').trim(), host: body.host === 'graph.facebook.com' ? 'graph.facebook.com' : 'graph.instagram.com', igUserId: body.igUserId || undefined}));
-route('POST', '/api/accounts/instagram/refresh', () => ig.refreshIfNeeded({force: true}));
-route('POST', '/api/accounts/instagram/disconnect', () => ig.disconnect());
+route('GET', '/api/accounts/youtube/connect', (_, __, req) => withAccount(queryBrand(req), () => ({url: yt.authUrl({redirectUri: REDIRECT}), redirectUri: REDIRECT})));
+route('POST', '/api/accounts/youtube/disconnect', (body) => withAccount(brandOf(body.brand), () => yt.disconnect()));
+route('POST', '/api/accounts/instagram', (body) =>
+	withAccount(brandOf(body.brand), () => ig.connectWithToken({accessToken: String(body.accessToken || '').trim(), host: body.host === 'graph.facebook.com' ? 'graph.facebook.com' : 'graph.instagram.com', igUserId: body.igUserId || undefined})),
+);
+route('POST', '/api/accounts/instagram/refresh', (body) => withAccount(brandOf(body.brand), () => ig.refreshIfNeeded({force: true})));
+route('POST', '/api/accounts/instagram/disconnect', (body) => withAccount(brandOf(body.brand), () => ig.disconnect()));
 
 // jobs, system, settings
 route('GET', '/api/jobs', () => listJobs());
@@ -476,7 +598,7 @@ route('PUT', '/api/settings', async (body) => {
 
 // ------------------------------------------------------------------ server
 
-const oauthPage = (title, msg) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:16px system-ui;padding:40px;max-width:560px;margin:auto"><h2>${title}</h2><p>${msg}</p><p><a href="/#/accounts">Back to the app</a></p></body>`;
+const oauthPage = (title, msg) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:16px system-ui;padding:40px;max-width:560px;margin:auto"><h2>${title}</h2><p>${msg}</p><p><a href="/#/home">Back to the app</a></p></body>`;
 
 const server = http.createServer(async (req, res) => {
 	try {
@@ -497,7 +619,11 @@ const server = http.createServer(async (req, res) => {
 		if (p === '/oauth/youtube/callback') {
 			try {
 				const r = await yt.handleCallback(Object.fromEntries(u.searchParams), {redirectUri: REDIRECT});
-				return send(res, 200, oauthPage('YouTube connected ✓', `Connected to <b>${r.channel?.title || 'your channel'}</b>. You can close this tab.`), 'text/html; charset=utf-8');
+				const brand = getChannel(r.brand || 'main');
+				const others = [];
+				for (const c of listChannels()) if (c.id !== brand.id && (await brandAccounts(c.id)).youtube.channel?.id === r.channel?.id) others.push(c.name);
+				const warn = others.length ? `<br><br><span style="color:#c0392b"><b>Note:</b> this YouTube channel is also connected to ${others.map((n) => `<b>${n.replace(/</g, '&lt;')}</b>`).join(', ')}. Each brand should have its own channel.</span>` : '';
+				return send(res, 200, oauthPage('YouTube connected ✓', `<b>${(r.channel?.title || 'Your channel').replace(/</g, '&lt;')}</b> is now connected to the brand <b>${brand.name.replace(/</g, '&lt;')}</b>. You can close this tab.${warn}`), 'text/html; charset=utf-8');
 			} catch (e) {
 				return send(res, 400, oauthPage('YouTube connection failed', String(e.message).replace(/</g, '&lt;')), 'text/html; charset=utf-8');
 			}

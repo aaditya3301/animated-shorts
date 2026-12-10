@@ -3,6 +3,7 @@ import {dataFile, readJson, writeJson} from './store.mjs';
 import {getChannel, listChannels} from './channels.mjs';
 import {posts, readPackage} from './publish.mjs';
 import {enqueue} from './jobs.mjs';
+import {withAccount} from './account.mjs';
 import {hmIn, ymdIn} from './schedule.mjs';
 import * as ig from './platforms/instagram.mjs';
 
@@ -13,15 +14,20 @@ export const dmLog = () => readJson(DM_LOG, []);
 
 const matches = (text, keyword) => new RegExp(`(^|[^\\p{L}\\p{N}])${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}\\p{N}]|$)`, 'iu').test(text || '');
 
+/** Comment keyword -> DM, for every brand that has it turned on (each with its own Instagram login). */
 export const pollComments = async ({log = () => {}} = {}) => {
+	let sent = 0;
+	for (const c of listChannels().filter((x) => x.commentDm.enabled)) sent += await withAccount(c.id, () => pollBrand(c, log));
+	return sent;
+};
+
+const pollBrand = async (brand, log) => {
 	const st = await ig.status();
 	if (!st.connected) return 0;
-	const enabled = listChannels().filter((c) => c.commentDm.enabled);
-	if (!enabled.length) return 0;
 	const done = dmLog();
 	const seen = new Set(done.map((d) => d.commentId));
 	const weekAgo = Date.now() - 6.5 * 86400000;
-	const myPosts = posts.all().filter((p) => p.platform === 'instagram' && p.status === 'published' && p.remoteId && (p.publishedAt || 0) > weekAgo);
+	const myPosts = posts.all().filter((p) => p.channel === brand.id && p.platform === 'instagram' && p.status === 'published' && p.remoteId && (p.publishedAt || 0) > weekAgo);
 	let sent = 0;
 	for (const p of myPosts) {
 		const channel = getChannel(p.channel);

@@ -54,7 +54,7 @@ To test the whole flow, posting included, without touching your accounts, run `n
 
 ## Daily flow
 
-1. **Home → Generate** (channel and how many). Each video takes the best idea in the inbox; new ideas are made automatically only when it runs out.
+1. **Open a brand → Generate** (how many). Each video takes the best idea in the inbox; new ideas are made automatically only when it runs out.
 2. **Library**: watch each video, ask for changes if needed.
 3. **Publish tab → Approve & schedule**. YouTube is uploaded at once and goes public at its slot even if your PC is off.
 
@@ -64,15 +64,16 @@ To test the whole flow, posting included, without touching your accounts, run `n
 
 | Page | Purpose |
 |---|---|
-| **Home** | **Generate**: choose a channel and how many videos, click once. Also videos waiting for approval, upcoming posts, running jobs, last-7-day views and alerts |
+| **Overview** | All brands at a glance: how many YouTube and Instagram accounts are connected, views per day, top videos, the pipeline (ideas → being made → ready → scheduled), what's coming up, and a card per brand with a Generate button |
+| **Brand page** | One brand = one YouTube channel + one Instagram account. Connect both, generate videos, approve them, see its schedule, posts and views |
 | **New video** | Choose idea, channel, format (8 formulas), language, voice with preview, length and an optional reference |
 | **Library → video** | Play and download. Tabs: **Overview** (look, QA, script lint, usage), **Script & voice** (hook batch, record each line yourself), **Publish** (titles, captions, trial reel, schedule), **Ask for changes** |
 | **Ideas** | Audience research and a scored idea inbox, with one-click "Make video" |
 | **Discover** | Outlier search by hashtag, Short breakdowns, and "make one like this" |
 | **Publish** | Approval queue, upcoming posts by day, history |
 | **Performance** | Metrics against your baseline, the diagnosis, "make a fixed version", "more like this", and the DM log |
-| **Channels** | Niche, audience, tone, pillars, banned phrases, theme, captions, cast, voice, posting slots, autopilot and DM rules |
-| **Accounts** | Step-by-step guides to connect YouTube, Instagram and ElevenLabs |
+| **Brand settings** | Per brand: niche, audience, tone, pillars, banned phrases, theme, captions, cast, voice, posting slots, autopilot and DM rules |
+| **Connections** | Every brand's YouTube and Instagram status, the shared Google OAuth client, and ElevenLabs |
 | **Settings** | System checks, voices, lexicon, render quality, whisper paths, dry run |
 
 <img src="docs/assets/app-video.jpg" width="860" alt="Video page: hook batch" />
@@ -87,12 +88,12 @@ Tokens are encrypted with Windows DPAPI under `%APPDATA%\animated-shorts\secrets
 1. Create a project and enable **YouTube Data API v3** and **YouTube Analytics API**.
 2. Set up the OAuth consent screen: user type External (or Personal), add yourself as a test user, then **Publish app → In production**. Otherwise tokens expire every 7 days.
 3. Create credentials → OAuth client ID → **Desktop app**, and download the JSON.
-4. In the app: Accounts → paste the JSON → Connect.
+4. In the app: Connections → paste the JSON → Save. Then open each brand and click **Connect YouTube**; one Google account can own several channels, so pick the brand's channel.
 
 **Instagram** (Professional account: Creator or Business):
 1. On [Meta for Developers](https://developers.facebook.com/apps), create a **Business** app and add the **Instagram** product.
 2. Go to *API setup with Instagram business login*, add your account and **generate a token**.
-3. In the app: Accounts → paste the token. It refreshes itself automatically before its 60-day expiry.
+3. In the app: open the brand → paste the token under Instagram. It refreshes itself automatically before its 60-day expiry. Repeat for each brand's account.
 
 **ElevenLabs** (optional, for better voices):
 1. On [elevenlabs.io → API keys](https://elevenlabs.io/app/settings/api-keys), create a key with **Text to Speech**, **Voices: read** and **User: read** (for the credit meter).

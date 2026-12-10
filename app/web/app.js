@@ -1,11 +1,13 @@
 // Animated Shorts — front-end entry: router, sidebar and live events.
 import {$, $$, api, clearHandlers, emitLocal, esc, paintIcons, state, toast, JOB_LABEL} from './js/core.js';
-import {activity, create, home, jobView, library, story} from './js/make.js';
+import {activity, create, jobView, library, story} from './js/make.js';
+import {overview, brandView} from './js/brands.js';
 import {discoverView, ideasView, performanceView, publishView} from './js/grow.js';
 import {accountsView, channelsView, settingsView} from './js/setup.js';
 
 const views = {
-	home,
+	home: overview,
+	brand: brandView,
 	library,
 	story,
 	create,
@@ -20,6 +22,36 @@ const views = {
 	settings: settingsView,
 };
 const NAV_PARENT = {story: 'library', job: 'activity'};
+
+/** Sidebar list of brands with YouTube / Instagram status dots. */
+const hue = (id) => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 17);
+const renderBrands = async () => {
+	try {
+		const {brands} = await api('/api/accounts');
+		const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+		$('#navBrands').innerHTML = brands
+			.map(
+				(b) => `<a href="#/brand/${esc(b.id)}" data-nav="brand:${esc(b.id)}"><span class="avatar mini" style="--h:${hue(b.id)}">${esc(initials(b.name))}</span><span class="nb-name">${esc(b.name)}</span><span class="nb-dots"><i class="d yt ${b.youtube?.connected ? 'on' : ''}" title="YouTube ${b.youtube?.connected ? 'connected' : 'not connected'}"></i><i class="d ig ${b.instagram?.connected ? 'on' : ''}" title="Instagram ${b.instagram?.connected ? 'connected' : 'not connected'}"></i></span></a>`,
+			)
+			.join('');
+		const key = location.hash.startsWith('#/brand/') ? `brand:${location.hash.slice(8).split(/[/?]/)[0]}` : '';
+		$$('#navBrands [data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === key));
+	} catch {
+		/* server restarting */
+	}
+};
+window.addEventListener('brands-changed', renderBrands);
+$('#navAddBrand').addEventListener('click', async () => {
+	const name = prompt('Name of the new brand (e.g. "Paisa Explained")?');
+	if (!name?.trim()) return;
+	try {
+		const c = await api('/api/channels', {method: 'POST', body: {name: name.trim()}});
+		await renderBrands();
+		location.hash = `#/brand/${c.id}`;
+	} catch (e) {
+		toast(e.message, 'err');
+	}
+});
 
 const refreshJobs = async () => {
 	state.jobs = await api('/api/jobs');
@@ -83,7 +115,8 @@ const route = async () => {
 	const [pathPart, qs = ''] = raw.split('?');
 	const [name = 'home', ...params] = pathPart.split('/');
 	const v = views[name] ? name : 'home';
-	$$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === v || NAV_PARENT[v] === a.dataset.nav));
+	const key = v === 'brand' ? `brand:${params[0]}` : v;
+	$$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === key || NAV_PARENT[v] === a.dataset.nav));
 	clearHandlers();
 	try {
 		await views[v](params.map(decodeURIComponent), new URLSearchParams(qs));
@@ -102,6 +135,7 @@ paintIcons();
 if (document.readyState === 'complete') connectEvents();
 else window.addEventListener('load', connectEvents, {once: true});
 refreshJobs().catch(() => {});
+renderBrands();
 checkHealth();
 setInterval(checkHealth, 60000);
 route();

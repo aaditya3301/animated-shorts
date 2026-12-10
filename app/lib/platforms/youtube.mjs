@@ -10,6 +10,7 @@
 // - Analytics data lags 48-72 hours.
 // - A Google Cloud OAuth app left in "Testing" mode issues refresh tokens that die after 7 days.
 import crypto from 'node:crypto';
+import {currentAccount, scopedKey, withAccount} from '../account.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {deleteSecret, getSecret, setSecret, updateSecret} from '../secrets.mjs';
@@ -18,7 +19,8 @@ import {deleteSecret, getSecret, setSecret, updateSecret} from '../secrets.mjs';
 export const DRY_RUN = process.env.SHORTS_DRY_RUN === '1';
 
 const CLIENT_KEY = 'youtube-client';
-const TOKEN_KEY = 'youtube-token';
+const TOKEN_BASE = 'youtube-token'; // one token per brand, see app/lib/account.mjs
+const tokenKey = () => scopedKey(TOKEN_BASE);
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -115,7 +117,7 @@ let store = secretStore;
 const setStore = (next) => {
 	const previous = store;
 	store = next || secretStore;
-	refreshing = null;
+	refreshing.clear();
 	return previous;
 };
 
@@ -285,7 +287,7 @@ const callApi = async (label, url, opts = {}, deps = {}) => {
 // OAuth.
 
 const pending = new Map(); // state -> {verifier, redirectUri, expires}
-let refreshing = null;
+const refreshing = new Map(); // brand -> in-flight refresh
 
 const createPkce = () => {
 	const verifier = crypto.randomBytes(32).toString('base64url');
@@ -351,12 +353,12 @@ export const setClient = (clientSecretJson) => {
 	store.set(CLIENT_KEY, {client_id: clientId, client_secret: clientSecret});
 	if (previous?.client_id && previous.client_id !== clientId) {
 		try {
-			store.delete(TOKEN_KEY);
+			store.delete(tokenKey());
 		} catch {
 			// The old login is useless with the new client either way.
 		}
 		pending.clear();
-		refreshing = null;
+		refreshing.clear();
 	}
 	const result = {clientId, type};
 	if (type === 'web') {
@@ -379,7 +381,7 @@ export const authUrl = ({redirectUri} = {}) => {
 	const {verifier, challenge} = createPkce();
 	const state = crypto.randomBytes(24).toString('base64url');
 	prunePending();
-	pending.set(state, {verifier, redirectUri: redirect, expires: Date.now() + STATE_TTL_MS});
+	pending.set(state, {verifier, redirectUri: redirect, expires: Date.now() + STATE_TTL_MS, account: currentAccount()});
 	const params = new URLSearchParams({
 		client_id: client.client_id,
 		redirect_uri: redirect,
@@ -414,7 +416,14 @@ const fetchChannel = async (token) => {
  * @param {{redirectUri?: string}} [options] the same redirectUri given to authUrl (the remembered one wins)
  * @returns {Promise<{channel: {id: string, title: string, thumbnail: string|null}, scopes: string[], missingScopes: string[]}>}
  */
-export const handleCallback = async ({code, state, error} = {}, {redirectUri} = {}) => {
+/** The callback finishes in the brand that started the sign-in (remembered with the state). */
+export const handleCallback = (query = {}, options = {}) => {
+	const entry = query.state ? pending.get(query.state) : undefined;
+	const brand = entry?.account || currentAccount();
+	return withAccount(brand, async () => ({...(await finishCallback(query, options)), brand}));
+};
+
+const finishCallback = async ({code, state, error} = {}, {redirectUri} = {}) => {
 	const entry = state ? pending.get(state) : undefined;
 	if (state) pending.delete(state);
 	if (error) {
@@ -450,12 +459,12 @@ export const handleCallback = async ({code, state, error} = {}, {redirectUri} = 
 	const channel = await fetchChannel(data.access_token);
 	let previous = null;
 	try {
-		previous = store.get(TOKEN_KEY);
+		previous = store.get(tokenKey());
 	} catch {
 		previous = null;
 	}
 	const scope = data.scope || SCOPES.join(' ');
-	store.set(TOKEN_KEY, {
+	store.set(tokenKey(), {
 		access_token: data.access_token,
 		refresh_token: data.refresh_token || previous?.refresh_token,
 		expiry_date: Date.now() + toNumber(data.expires_in || 3600) * 1000,
@@ -463,7 +472,7 @@ export const handleCallback = async ({code, state, error} = {}, {redirectUri} = 
 		obtained_at: Date.now(),
 		channel,
 	});
-	refreshing = null;
+	refreshing.delete(currentAccount());
 	const scopes = splitScopes(scope);
 	return {channel, scopes, missingScopes: SCOPES.filter((s) => !scopes.includes(s))};
 };
@@ -488,7 +497,7 @@ export const status = async () => {
 	try {
 		const client = store.get(CLIENT_KEY);
 		out.configured = Boolean(client?.client_id && client?.client_secret);
-		const token = store.get(TOKEN_KEY);
+		const token = store.get(tokenKey());
 		if (token) {
 			const usable = Boolean(token.refresh_token || (token.access_token && token.expiry_date > Date.now()));
 			out.connected = out.configured && usable;
@@ -511,7 +520,7 @@ export const status = async () => {
 export const disconnect = async () => {
 	let token = null;
 	try {
-		token = store.get(TOKEN_KEY);
+		token = store.get(tokenKey());
 	} catch {
 		token = null;
 	}
@@ -530,14 +539,14 @@ export const disconnect = async () => {
 			revoked = false;
 		}
 	}
-	store.delete(TOKEN_KEY);
-	refreshing = null;
+	store.delete(tokenKey());
+	refreshing.delete(currentAccount());
 	return {revoked};
 };
 
 const refresh = async (token) => {
 	if (!token.refresh_token) {
-		store.delete(TOKEN_KEY);
+		store.delete(tokenKey());
 		throw new Error(MSG.expired);
 	}
 	const client = readClient();
@@ -558,7 +567,7 @@ const refresh = async (token) => {
 	if (!res.ok) {
 		const err = await apiError(res, 'YouTube login refresh');
 		if (err.reason === 'invalid_grant') {
-			store.delete(TOKEN_KEY);
+			store.delete(tokenKey());
 			throw new Error(MSG.expired);
 		}
 		if (err.reason === 'invalid_client' || err.reason === 'unauthorized_client') {
@@ -570,7 +579,7 @@ const refresh = async (token) => {
 	}
 	const data = await readJson(res);
 	if (!data?.access_token) throw new Error('YouTube login refresh returned no access token');
-	store.update(TOKEN_KEY, {
+	store.update(tokenKey(), {
 		access_token: data.access_token,
 		expiry_date: Date.now() + toNumber(data.expires_in || 3600) * 1000,
 		scope: data.scope || token.scope,
@@ -584,15 +593,16 @@ const refresh = async (token) => {
  * Concurrent callers share one refresh.
  */
 const accessToken = async ({force = false} = {}) => {
-	const token = store.get(TOKEN_KEY);
+	const token = store.get(tokenKey());
 	if (!token) throw new Error(MSG.notConnected);
 	if (!force && token.access_token && toNumber(token.expiry_date) - Date.now() > REFRESH_MARGIN_MS) return token.access_token;
-	if (!refreshing) {
-		refreshing = refresh(token).finally(() => {
-			refreshing = null;
-		});
+	const brand = currentAccount();
+	if (!refreshing.has(brand)) {
+		refreshing.set(brand, refresh(token).finally(() => {
+			refreshing.delete(brand);
+		}));
 	}
-	return refreshing;
+	return refreshing.get(brand);
 };
 
 // ---------------------------------------------------------------------------------------------------------------

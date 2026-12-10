@@ -1,105 +1,17 @@
 import {$, $$, JOB_LABEL, LANG, action, clearHandlers, api, confirmDialog, del, esc, fmtAgo, fmtDur, fmtElapsed, fmtNum, fmtTokens, fmtWhen, icon, on, platformIcon, post, put, state, statusPill, toast, totalIn, view} from './core.js';
 
-// ------------------------------------------------------------------ home
-export const home = async () => {
-	clearHandlers(); // home() re-renders itself when a job finishes; don't stack handlers
-	const d = await api('/api/dashboard');
-	const v = view();
-	const acc = d.accounts;
-	const accBadge = (ok, label) => `<span class="pill ${ok ? 'done' : 'draft'}">${ok ? icon('check') : ''}${label}</span>`;
-	v.innerHTML = `
-		<div class="page-head">
-			<div><h1>Home</h1><p>Generate videos, then review and schedule them.</p></div>
-			<div class="row"><a class="btn" href="#/ideas">${icon('bulb')} Ideas</a><a class="btn" href="#/create">${icon('plus')} Custom video</a></div>
-		</div>
-		${d.alerts.map((a) => `<div class="alert warn" style="margin-bottom:10px">${icon('alert')} ${esc(a)}</div>`).join('')}
-		${
-			d.channels?.length
-				? `<div class="card pad generate">
-			<div class="gen-row">
-				<label class="field"><span>Channel</span><select class="input" id="genChannel">${d.channels.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>
-				<div class="field"><span>How many videos</span><div class="stepper"><button type="button" class="btn icon" id="genMinus" aria-label="Fewer">−</button><b id="genN">1</b><button type="button" class="btn icon" id="genPlus" aria-label="More">+</button></div></div>
-				<button class="btn primary lg" id="gen">${icon('film')} <span id="genLabel">Generate video</span></button>
-			</div>
-			<p class="small muted" id="genNote"></p>
-		</div>
-`
-				: '<div class="card pad generate"><b>The Generate button needs a restart.</b> <span class="muted">Close the app (Ctrl+C in its window) and run <code>npm start</code> again.</span></div>'
-		}
-		<div class="kv kpis">
-			<div><b>${d.counts.videos}</b><span>videos · ${d.counts.rendered} rendered</span></div>
-			<div><b>${d.counts.ideas}</b><span>ideas in inbox</span></div>
-			<div><b>${d.upcoming.length}</b><span>posts scheduled</span></div>
-			<div><b>${fmtNum(d.week.views)}</b><span>views, last 7 days (${d.week.posts} posts)</span></div>
-			<div><b>${fmtTokens(d.usage.today?.output || 0)}</b><span>Claude tokens written today</span></div>
-		</div>
-		<div class="two">
-			<div class="card pad">
-				<div class="section-title"><h2>${icon('check')} Ready for your approval</h2><a class="small" href="#/library">Library →</a></div>
-				${
-					d.needsApproval.length
-						? d.needsApproval.map((s) => `<a class="list-row" href="#/story/${s.slug}?tab=publish"><img class="mini" src="${s.poster || '/favicon.svg'}" alt=""><div><b>${esc(s.title)}</b><div class="sub">${fmtDur(s.duration)} · rendered ${fmtAgo(s.video?.renderedAt)}</div></div><span class="btn small-btn">Review & schedule</span></a>`).join('')
-						: '<p class="muted">Nothing waiting. Make a video or turn on Autopilot in Channels.</p>'
-				}
-			</div>
-			<div class="card pad">
-				<div class="section-title"><h2>${icon('calendar')} Coming up</h2><a class="small" href="#/publish">Publish →</a></div>
-				${
-					d.upcoming.length
-						? d.upcoming.map((p) => `<a class="list-row" href="#/story/${p.slug}?tab=publish">${platformIcon(p.platform)}<div><b>${esc(p.title)}</b><div class="sub">${fmtWhen(p.scheduledAt)}</div></div>${statusPill(p.status)}</a>`).join('')
-						: '<p class="muted">No posts scheduled.</p>'
-				}
-			</div>
-		</div>
-		<div class="two">
-			<div class="card pad">
-				<div class="section-title"><h2>${icon('pulse')} Working now</h2><a class="small" href="#/activity">Activity →</a></div>
-				${d.activeJobs.length ? d.activeJobs.map((j) => `<a class="list-row" href="#/job/${j.id}">${statusPill(j.status)}<div><b>${esc(j.title)}</b><div class="sub">${esc(JOB_LABEL[j.type] || j.type)} · ${esc(j.steps.find((s) => s.status === 'running')?.label || 'waiting')}</div></div></a>`).join('') : '<p class="muted">Idle.</p>'}
-			</div>
-			<div class="card pad">
-				<div class="section-title"><h2>${icon('key')} Accounts</h2><a class="small" href="#/accounts">Manage →</a></div>
-				<div class="row">${accBadge(acc.youtube.connected, acc.youtube.connected ? `YouTube · ${esc(acc.youtube.channel?.title || '')}` : 'YouTube not connected')} ${accBadge(acc.instagram.connected, acc.instagram.connected ? `Instagram · @${esc(acc.instagram.username || '')}` : 'Instagram not connected')}</div>
-				${acc.dryRun ? '<p class="small muted" style="margin-top:10px">Dry-run mode: posting is simulated.</p>' : ''}
-			</div>`;
-	// Generate: each video takes the best idea in the inbox; new ideas are made only when it runs out.
-	if (d.channels?.length) bindGenerate(d);
-	on('job', (j) => ['done', 'failed', 'cancelled'].includes(j.status) && home());
-};
-
-const bindGenerate = (d) => {
-	let n = 1;
-	const ch = () => d.channels.find((c) => c.id === $('#genChannel').value) || d.channels[0];
-	const refresh = () => {
-		$('#genN').textContent = n;
-		$('#genLabel').textContent = n === 1 ? 'Generate video' : `Generate ${n} videos`;
-		const left = ch().inbox;
-		const queued = d.queued ? ` ${d.queued} video${d.queued === 1 ? ' is' : 's are'} already being made or queued.` : '';
-		$('#genNote').innerHTML = `${left ? `<b>${left}</b> idea${left === 1 ? '' : 's'} ready for ${esc(ch().name)}.` : `No ideas left for ${esc(ch().name)}: new ones are made automatically first.`} Videos are made one after another (about 10–15 minutes each), so you can queue several and leave.${queued}`;
-	};
-	$('#genChannel').addEventListener('change', refresh);
-	$('#genMinus').addEventListener('click', () => ((n = Math.max(1, n - 1)), refresh()));
-	$('#genPlus').addEventListener('click', () => ((n = Math.min(6, n + 1)), refresh()));
-	$('#gen').addEventListener(
-		'click',
-		action(async () => {
-			const jobs = await post('/api/generate', {channel: $('#genChannel').value, count: n});
-			toast(`${jobs.length} video${jobs.length === 1 ? '' : 's'} queued. Check the Working now box, then review them in the Library.`);
-			await home();
-		}),
-	);
-	refresh();
-};
-
 // ------------------------------------------------------------------ library
-export const library = async () => {
-	const stories = await api('/api/stories');
+export const library = async (_, query) => {
+	const [stories, brands] = await Promise.all([api('/api/stories'), api('/api/channels')]);
+	const brandName = Object.fromEntries(brands.map((b) => [b.id, b.name]));
+	let brand = query?.get('brand') || '';
 	const v = view();
 	if (!stories.length) {
 		v.innerHTML = `<div class="empty-state"><img src="/favicon.svg" alt=""><h2>No videos yet</h2><p>Describe an idea and Claude writes, voices and animates a Short for you.</p><a class="btn primary lg" href="#/create">${icon('plus')} Make your first video</a></div>`;
 		return;
 	}
 	const draw = (filter = '') => {
-		const list = stories.filter((s) => !filter || `${s.title} ${s.slug} ${s.idea || ''}`.toLowerCase().includes(filter));
+		const list = stories.filter((s) => (!brand || s.channel === brand) && (!filter || `${s.title} ${s.slug} ${s.idea || ''}`.toLowerCase().includes(filter)));
 		$('#grid').innerHTML = list.length
 			? list
 					.map((s) => {
@@ -114,7 +26,7 @@ export const library = async () => {
 								${s.duration ? `<span class="dur">${fmtDur(s.duration)}</span>` : ''}
 							</div>
 							<div class="tile-title">${esc(s.title)}</div>
-							<div class="tile-meta">${[LANG[s.lang], s.format, fmtAgo(s.video?.renderedAt || s.createdAt)].filter(Boolean).map(esc).join(' · ')}</div>
+							<div class="tile-meta">${[brands.length > 1 ? brandName[s.channel] : '', LANG[s.lang], s.format, fmtAgo(s.video?.renderedAt || s.createdAt)].filter(Boolean).map(esc).join(' · ')}</div>
 						</a>`;
 					})
 					.join('')
@@ -125,11 +37,12 @@ export const library = async () => {
 			<div><h1>Library</h1><p>${stories.length} videos · ${stories.filter((s) => s.status === 'rendered').length} rendered</p></div>
 			<a class="btn primary" href="#/create">${icon('plus')} New video</a>
 		</div>
-		<div class="toolbar"><input class="input" id="search" placeholder="Search videos…" type="search"></div>
+		<div class="toolbar"><select class="input" id="brandSel" style="max-width:220px"><option value="">All brands</option>${brands.map((b) => `<option value="${esc(b.id)}" ${b.id === brand ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select><input class="input" id="search" placeholder="Search videos…" type="search"></div>
 		<div class="grid" id="grid"></div>`;
 	draw();
 	$('#search').addEventListener('input', (e) => draw(e.target.value.trim().toLowerCase()));
-	on('stories', () => library());
+	$('#brandSel').addEventListener('change', (e) => ((brand = e.target.value), draw($('#search').value.trim().toLowerCase())));
+	on('stories', () => library(_, query));
 };
 
 // ------------------------------------------------------------------ video detail

@@ -18,10 +18,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {deleteSecret, getSecret, setSecret, updateSecret} from '../secrets.mjs';
+import {currentAccount, scopedKey} from '../account.mjs';
 
 export const API_VERSION = process.env.IG_API_VERSION || 'v24.0';
 export const DRY_RUN = process.env.SHORTS_DRY_RUN === '1';
 export const SECRET = 'instagram-token';
+/** The token for the current brand (see app/lib/account.mjs); the main brand uses SECRET itself. */
+const secretName = () => scopedKey(SECRET);
 
 const IG_HOST = 'graph.instagram.com';
 const FB_HOST = 'graph.facebook.com';
@@ -368,7 +371,7 @@ export async function graph(method, pathOrUrl, {params, json, body, headers = {}
 /** {token, host, igUserId} from explicit overrides (tests, server) or the stored secret. */
 function auth(o = {}) {
 	if (o.token) return {token: o.token, host: normalizeHost(o.host), igUserId: o.igUserId ? String(o.igUserId) : null};
-	const s = getSecret(SECRET);
+	const s = getSecret(secretName());
 	if (!s?.access_token) throw new Error('Instagram is not connected. Paste an access token in Settings first.');
 	return {token: s.access_token, host: normalizeHost(s.host), igUserId: s.ig_user_id ? String(s.ig_user_id) : null};
 }
@@ -430,7 +433,7 @@ export async function connectWithToken({accessToken, host = IG_HOST, igUserId} =
 		};
 	}
 	const now = Date.now();
-	setSecret(SECRET, {
+	setSecret(secretName(), {
 		access_token: token,
 		host: h,
 		ig_user_id: profile.ig_user_id,
@@ -460,27 +463,30 @@ export function connectDemo() {
 /** Connection summary for the UI. Never throws. */
 export async function status() {
 	try {
-		return describeSecret(getSecret(SECRET));
+		return describeSecret(getSecret(secretName()));
 	} catch (e) {
 		return {...describeSecret(null), error: `Could not read the stored Instagram token: ${e.message}`};
 	}
 }
 
-let refreshing = null;
+const refreshing = new Map(); // brand -> in-flight refresh
 
 /**
  * Instagram Login tokens only: refreshes when fewer than 15 days are left and the token is at least
  * 24 h old (Meta's rule), or always with force. Returns {refreshed, expiresAt, reason?}.
  */
 export function refreshIfNeeded({force = false} = {}) {
-	refreshing ??= doRefresh(force).finally(() => {
-		refreshing = null;
-	});
-	return refreshing;
+	const brand = currentAccount();
+	if (!refreshing.has(brand))
+		refreshing.set(
+			brand,
+			doRefresh(force).finally(() => refreshing.delete(brand)),
+		);
+	return refreshing.get(brand);
 }
 
 async function doRefresh(force) {
-	const s = getSecret(SECRET);
+	const s = getSecret(secretName());
 	if (!s?.access_token) return {refreshed: false, expiresAt: null, reason: 'not connected'};
 	const host = s.host || IG_HOST;
 	if (host !== IG_HOST) return {refreshed: false, expiresAt: s.expires_at ?? null, reason: 'Facebook Login tokens are not refreshed here'};
@@ -496,13 +502,13 @@ async function doRefresh(force) {
 	const r = await graph('GET', `https://${IG_HOST}/refresh_access_token`, {token: s.access_token, tokenIn: 'query', params: {grant_type: 'ig_refresh_token'}});
 	if (!r.access_token) throw new Error('Instagram API: the refresh response did not include a token.');
 	const expiresAt = Date.now() + (Number(r.expires_in) > 0 ? Number(r.expires_in) * 1000 : TOKEN_DAYS * DAY);
-	updateSecret(SECRET, {access_token: r.access_token, expires_at: expiresAt, last_refresh: Date.now()});
+	updateSecret(secretName(), {access_token: r.access_token, expires_at: expiresAt, last_refresh: Date.now()});
 	log(`token refreshed; valid until ${new Date(expiresAt).toISOString().slice(0, 10)}`);
 	return {refreshed: true, expiresAt};
 }
 
 export async function disconnect() {
-	deleteSecret(SECRET);
+	deleteSecret(secretName());
 	log('disconnected');
 	return {connected: false};
 }
