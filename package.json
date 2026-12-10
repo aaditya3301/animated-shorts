@@ -1,10 +1,10 @@
 {
   "name": "animated-shorts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node app/server.mjs",
+    "start": "node app/boot.mjs",
     "setup": "node scripts/setup.mjs",
     "make": "node scripts/make.mjs",
     "voice": "node scripts/run-python.mjs scripts/voice.py",
@@ -12,7 +12,11 @@
     "studio": "remotion studio src/index.ts",
     "sounds": "node scripts/run-python.mjs scripts/sounds.py",
     "sync": "node scripts/sync-stories.mjs",
-    "typecheck": "node scripts/sync-stories.mjs && tsc --noEmit"
+    "typecheck": "node scripts/sync-stories.mjs && tsc --noEmit",
+    "start:dry": "node app/boot.mjs --dry-run",
+    "lint": "node scripts/lint-script.mjs",
+    "qa": "node scripts/qa.mjs",
+    "test": "node --test app/lib/platforms/youtube.test.mjs app/lib/platforms/instagram.test.mjs"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.549",

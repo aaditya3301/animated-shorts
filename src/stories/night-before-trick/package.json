@@ -1,0 +1,23 @@
+{
+  "topic": "pomodoro technique for exams",
+  "youtube": {
+    "title": "The Pomodoro Trick That Saved My Exam Night",
+    "description": "Pomodoro technique for exam night: 25 minutes of focus, 5 minutes of rest, repeat.\n\n#Shorts #studytips #pomodoro #examtips",
+    "tags": [
+      "pomodoro technique",
+      "study tips",
+      "exam night"
+    ],
+    "firstComment": "How many Pomodoros can you do tonight?"
+  },
+  "instagram": {
+    "caption": "Pomodoro technique for exam night\n\n25 minutes of focus. 5 minutes of rest. Repeat.\n\nSave this for your next exam week.\n\n#studytips #pomodoro #examtips #studymotivation",
+    "firstComment": "",
+    "coverOffsetMs": 1500,
+    "trial": null
+  },
+  "cta": {
+    "type": "save",
+    "line": "Save this for your next exam week."
+  }
+}

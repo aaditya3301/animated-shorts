@@ -16,3 +16,6 @@ shorts.config.local.json
 .claude/settings.local.json
 # third-party agent skills are installed locally, not redistributed (see README)
 .claude/skills/
+
+# downloaded helper binaries (cloudflared)
+tools/

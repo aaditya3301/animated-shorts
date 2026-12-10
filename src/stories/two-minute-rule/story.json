@@ -2,11 +2,24 @@
   "title": "The 2-Minute Rule",
   "lang": "en-us",
   "format": "life-hack",
+  "targetSeconds": 45,
   "voice": {
     "engine": "kokoro",
     "name": "af_heart",
     "speed": 1.05
   },
+  "theme": "paper",
+  "captionStyle": "karaoke",
+  "hookText": "47 TASKS. ZERO DONE.",
+  "keywords": [
+    "47",
+    "2-minute",
+    "rule",
+    "3"
+  ],
+  "cast": [
+    "ravi"
+  ],
   "leadIn": 0.3,
   "gap": 0.3,
   "tail": 1.4,
@@ -15,7 +28,8 @@
     {
       "id": "hook",
       "say": "Ravi had 47 unfinished tasks. Then one tiny rule fixed it.",
-      "visual": "Ravi stands under a tall wobbling pile of sticky notes; a red counter ticks up to 47. On 'tiny rule' the pile freezes and a small glowing card drops in."
+      "visual": "Ravi stands under a tall wobbling pile of sticky notes; a red counter ticks up to 47. On 'tiny rule' the pile freezes and a small glowing card drops in.",
+      "speed": 1.15
     },
     {
       "id": "phone",
@@ -54,7 +68,7 @@
     },
     {
       "id": "cta",
-      "say": "Try it once today. And follow for more tiny life hacks.",
+      "say": "Try it once today. Then send this to the friend with 47 open tabs.",
       "visual": "Ravi waves; 'Try it today' card and a follow pill."
     }
   ]

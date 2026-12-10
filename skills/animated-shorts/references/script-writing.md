@@ -9,13 +9,24 @@
   "format": "life-hack",                  // story | life-hack | explainer | build | myth-vs-fact
   "voice": { "engine": "kokoro", "name": "af_heart", "speed": 1.05 },
   "leadIn": 0.3, "gap": 0.3, "tail": 1.4, // seconds of silence: before, between scenes, after
-  "music": "music/marimba-loop.wav",      // optional, path under public/
+  "music": "music/marimba-loop.wav",      // optional (theme default otherwise): marimba-loop / pluck-loop / pulse-loop
+  "targetSeconds": 45,                    // 30 | 45 | 60
+  "theme": "paper",                       // paper | mint | night  (from the channel)
+  "captionStyle": "karaoke",              // karaoke | story | highlight | keyword (from the channel)
+  "hookText": "47 TASKS. 0 DONE.",        // on-screen hook, 3–7 words, shown from frame 0 to ~3 s
+  "keywords": ["47", "rule"],             // words the "keyword" caption style boxes
+  "hooks": [{"text": "Ravi had 47 unfinished tasks.", "formula": "The Statistic", "score": 9}],  // all 10, ranked
+  "cast": ["ravi"],                       // presets from src/lib/cast.ts
+  "sources": [],                          // required for "origin" / factual stories
+  "flash": false, "transition": "fade",   // optional style switches
+  "lexicon": {"Claude": "Clawd"},         // optional TTS pronunciation fixes
   "scenes": [
     {
       "id": "hook",                       // unique, kebab or camel; Story.tsx keys on it
       "say": "Ravi had 47 unfinished tasks. Then one tiny rule fixed it.",
       "visual": "Ravi under a wobbling pile of sticky notes; counter ticks to 47 on '47'. On 'rule' a glowing 2 MIN card drops in.",
-      "hold": 0                           // optional extra silent seconds after this scene
+      "hold": 0,                          // optional extra silent seconds after this scene
+      "speed": 1.0                        // optional per-scene voice speed
     }
   ]
 }

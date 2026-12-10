@@ -1,0 +1,23 @@
+{
+  "topic": "2-minute rule",
+  "youtube": {
+    "title": "The 2-Minute Rule That Fixes Procrastination",
+    "description": "The 2-minute rule: if a task takes less than two minutes, do it now. For big tasks, just do the first two minutes.\n\n#Shorts #productivity #procrastination #studytips",
+    "tags": [
+      "2 minute rule",
+      "procrastination",
+      "productivity"
+    ],
+    "firstComment": "Which 2-minute task are you doing right now?"
+  },
+  "instagram": {
+    "caption": "2-minute rule for procrastinators\n\nIf it takes less than two minutes, do it now. Big task? Just do the first two minutes.\n\nSend this to the friend with 47 open tabs.\n\n#productivity #procrastination #studytips #2minuterule",
+    "firstComment": "",
+    "coverOffsetMs": 1200,
+    "trial": null
+  },
+  "cta": {
+    "type": "send",
+    "line": "Send this to the friend with 47 open tabs."
+  }
+}

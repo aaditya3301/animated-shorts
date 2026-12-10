@@ -1,9 +1,9 @@
 import React from 'react';
 import {interpolate, useCurrentFrame, useVideoConfig} from 'remotion';
-import {C, FONT, W} from './theme';
+import {FONT, W, usePalette} from './theme';
 import {pop, ramp} from './motion';
 
-const outline = (px: number, color = C.ink) => ({
+const outline = (px: number, color: string) => ({
 	WebkitTextStroke: `${px}px ${color}`,
 	paintOrder: 'stroke fill' as const,
 });
@@ -21,7 +21,8 @@ export const Title: React.FC<{
 	accentColor?: string;
 	/** override when each word appears (frames, same order as words) */
 	times?: number[];
-}> = ({text, at, y, size = 110, color = C.ink, gap = 4, accent = [], accentColor = C.orange, times}) => {
+}> = ({text, at, y, size = 110, color, gap = 4, accent = [], accentColor, times}) => {
+	const C = usePalette();
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
 	const words = text.split(' ');
@@ -37,7 +38,7 @@ export const Title: React.FC<{
 				fontWeight: 800,
 				fontSize: size,
 				lineHeight: 1.05,
-				color,
+				color: color ?? C.text,
 			}}
 		>
 			{words.map((w, i) => {
@@ -52,7 +53,7 @@ export const Title: React.FC<{
 							marginRight: size * 0.22,
 							scale: String(s),
 							opacity: frame < t0 ? 0 : 1,
-							color: accent.some((a) => a.toLowerCase() === key) ? accentColor : undefined,
+							color: accent.some((a) => a.toLowerCase() === key) ? accentColor ?? C.accent : undefined,
 						}}
 					>
 						{w}
@@ -64,17 +65,11 @@ export const Title: React.FC<{
 };
 
 /** A rubber stamp that slams in at `at`. */
-export const Stamp: React.FC<{text: string; at: number; x: number; y: number; color?: string; size?: number; rot?: number}> = ({
-	text,
-	at,
-	x,
-	y,
-	color = C.red,
-	size = 90,
-	rot = -10,
-}) => {
+export const Stamp: React.FC<{text: string; at: number; x: number; y: number; color?: string; size?: number; rot?: number}> = ({text, at, x, y, color, size = 90, rot = -10}) => {
+	const C = usePalette();
 	const frame = useCurrentFrame();
 	if (frame < at) return null;
+	const col = color ?? C.red;
 	const t = ramp(frame, at, at + 6);
 	return (
 		<div
@@ -89,12 +84,12 @@ export const Stamp: React.FC<{text: string; at: number; x: number; y: number; co
 				fontFamily: FONT,
 				fontWeight: 800,
 				fontSize: size,
-				color,
-				border: `${size * 0.09}px solid ${color}`,
+				color: col,
+				border: `${size * 0.09}px solid ${col}`,
 				borderRadius: size * 0.2,
 				padding: `${size * 0.02}px ${size * 0.25}px`,
 				letterSpacing: size * 0.04,
-				background: 'rgba(255,255,255,0.85)',
+				background: C.id === 'night' ? 'rgba(20,18,31,0.85)' : 'rgba(255,255,255,0.85)',
 			}}
 		>
 			{text}
@@ -112,7 +107,8 @@ export const Chip: React.FC<{
 	color?: string;
 	size?: number;
 	rot?: number;
-}> = ({text, at, x, y, bg = C.ink, color = C.white, size = 54, rot = 0}) => {
+}> = ({text, at, x, y, bg, color, size = 54, rot = 0}) => {
+	const C = usePalette();
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
 	if (frame < at) return null;
@@ -128,13 +124,13 @@ export const Chip: React.FC<{
 				fontFamily: FONT,
 				fontWeight: 800,
 				fontSize: size,
-				color,
-				background: bg,
-				border: `6px solid ${C.ink}`,
+				color: color ?? C.chipText,
+				background: bg ?? C.chipBg,
+				border: `6px solid ${C.line}`,
 				borderRadius: 999,
 				padding: `${size * 0.12}px ${size * 0.55}px ${size * 0.04}px`,
 				whiteSpace: 'nowrap',
-				boxShadow: `0 8px 0 ${C.ink}`,
+				boxShadow: `0 8px 0 ${C.line}`,
 			}}
 		>
 			{text}
@@ -154,7 +150,8 @@ export const Counter: React.FC<{
 	color?: string | ((v: number) => string);
 	label?: string;
 	appearAt?: number;
-}> = ({from, to, a, b, x, y, size = 220, color = C.red, label, appearAt = 0}) => {
+}> = ({from, to, a, b, x, y, size = 220, color, label, appearAt = 0}) => {
+	const C = usePalette();
 	const frame = useCurrentFrame();
 	const {fps} = useVideoConfig();
 	if (frame < appearAt) return null;
@@ -174,8 +171,8 @@ export const Counter: React.FC<{
 				fontWeight: 800,
 			}}
 		>
-			<div style={{fontSize: size, lineHeight: 0.9, color: typeof color === 'function' ? color(v) : color, ...outline(14)}}>{v}</div>
-			{label ? <div style={{fontSize: size * 0.24, color: C.ink, letterSpacing: 2, marginTop: 8}}>{label}</div> : null}
+			<div style={{fontSize: size, lineHeight: 0.9, color: typeof color === 'function' ? color(v) : color ?? C.red, ...outline(14, C.id === 'night' ? '#0B0A12' : C.line)}}>{v}</div>
+			{label ? <div style={{fontSize: size * 0.24, color: C.text, letterSpacing: 2, marginTop: 8}}>{label}</div> : null}
 		</div>
 	);
 };
@@ -194,7 +191,8 @@ export const Typewriter: React.FC<{text: string; a: number; b: number; style?: R
 };
 
 /** A hand-drawn style strike-through line over an area, drawn from frame `at`. */
-export const Strike: React.FC<{at: number; x: number; y: number; w: number; color?: string; thick?: number}> = ({at, x, y, w, color = C.red, thick = 18}) => {
+export const Strike: React.FC<{at: number; x: number; y: number; w: number; color?: string; thick?: number}> = ({at, x, y, w, color, thick = 18}) => {
+	const C = usePalette();
 	const frame = useCurrentFrame();
 	const t = ramp(frame, at, at + 8);
 	if (t <= 0) return null;
@@ -206,7 +204,7 @@ export const Strike: React.FC<{at: number; x: number; y: number; w: number; colo
 				top: y,
 				width: w * t,
 				height: thick,
-				background: color,
+				background: color ?? C.red,
 				borderRadius: thick,
 				rotate: '-6deg',
 				transformOrigin: 'left center',

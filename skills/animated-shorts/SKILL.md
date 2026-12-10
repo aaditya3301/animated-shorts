@@ -21,16 +21,20 @@ npm install && npm run setup      # Python venv, voice model (~350 MB), sound ef
 | Phase | Who | Output |
 |---|---|---|
 | 1. Script | you | `src/stories/<slug>/story.json` |
+| 1b. Lint | `npm run lint -- <slug>` | AI-isms, bait, hook length, re-hook, pacing |
 | 2. Voice | `npm run voice -- <slug>` | `public/stories/<slug>/narration.wav` + `src/stories/<slug>/timeline.json` (word timings) |
 | 3. Animate | you | `src/stories/<slug>/Story.tsx` |
 | 4. Check | `npm run typecheck`, `npm run stills -- <slug>` → Read `out/stills/<slug>/sheet.png` | fixes |
-| 5. Render | `npm run make -- <slug> --skip-voice` | `out/<slug>.mp4` (−14 LUFS) + poster |
+| 5. Render | `npm run make -- <slug> --skip-voice` | `out/<slug>.mp4` (−14 LUFS), poster, QA report (`out/qa/<slug>/`) |
+| 6. Publish & learn | app: Publish → Performance | scheduled posts, analytics, flop diagnosis (`references/performance.md`) |
 
 `<slug>` is kebab-case: lowercase letters, digits and dashes only, and it is also the Remotion composition id.
 
 ## 1. Script
 
-Read `references/script-writing.md` first, and copy the shape of `src/stories/two-minute-rule/story.json`.
+Read `references/script-writing.md`, `references/hooks.md`, `references/story-formulas.md`, `references/humanizer.md` and `references/packaging.md`. Copy the shape of `src/stories/two-minute-rule/story.json`. If audience research exists (`data/research/<channel>.md`), build on its problems and phrases (`references/research.md`).
+
+Write **10 hooks across at least 3 formulas**, rank them, and put them all in `"hooks"`. The winner becomes scene 1's first sentence, plus `"hookText"` (on-screen text, 3–7 words) and a frame-1 visual. Then write `package.json` (titles, captions, first comment, CTA) following `references/packaging.md`. Run `npm run lint -- <slug>` and fix every error.
 
 - The length is 30-50 s, which is about 90-130 words across 7-10 scenes. Each scene is 1-2 short sentences.
 - Scene 1 is the hook and lands within 2 s.

@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.2.0 "Growth Studio" (2026-12-10)
+
+Built from a teardown of six viral "Claude makes my content" reels (`docs/analysis/reels-2026-12.md`). The plan is in `docs/plan/v0.2-growth-studio.md`.
+
+**Make**
+- Channel profiles: niche, audience, tone, pillars, banned phrases, theme, captions, cast, voice and slots.
+- Audience research and a scored idea inbox.
+- Outlier discovery for YouTube Shorts through yt-dlp, and reference breakdowns (transcript, contact sheet, Sonnet analysis of the mechanic).
+- The script step writes 10 ranked hooks across 21 formulas, a three-layer hook (`hookText` plus a first-frame visual) and `package.json` (titles, captions, first comment, CTA, DM keyword).
+- Deterministic script lint (`npm run lint`) catches AI-isms, bait, hook length and timing, missing re-hook, CTA count and pacing. Claude gets one automatic fix round.
+
+**Look and sound**
+- Themes `paper`, `mint` and `night`, applied through a palette context across every component.
+- Caption styles `karaoke`, `story`, `highlight` and `keyword`. A hook headline shows from frame 0.
+- 2D camera: automatic creep, punch-ins, kicks, flash and whip transitions.
+- Character: hair, hats, glasses, beards, skin tones, head shapes, 18 poses, 14 faces, a talking mouth, and a 12-character cast.
+- Motion-graphics kit: LineChart, BarChart, StatCard, PhoneFrame, ChatCard, Toggle, Notification, Calendar, ProgressSteps, ProgressBar. New props: Desk, Books, Window, Door, SpeechBubble, Coins, Bulb.
+- Sound: 4 new effects and 2 new music beds; music ducks automatically under the voice.
+- Voice: Kokoro voice blends, a pronunciation lexicon, per-scene speed, and **recording your own voice per scene** in the browser.
+
+**Quality**
+- `npm run qa` runs after every render: loudness at −14 LUFS with a true-peak limiter, freeze and black-frame detection, contact sheet, thumbnail.
+
+**Publish and learn**
+- YouTube: OAuth with PKCE, resumable upload, `publishAt` scheduling, first comment, analytics with the retention curve.
+- Instagram: Reels publishing through a temporary tunnel or rupload, **trial reels**, AI label, insights including skip rate, non-follower reach, private replies.
+- Approval queue, per-channel slots in your timezone, scheduler, retry and cancel.
+- Analytics sync, per-channel baselines, an ordered flop diagnosis, and "make a fixed version" (a revise job driven by the diagnosis).
+- Autopilot (an overnight batch that waits for approval) and comment keyword → DM, both opt-in.
+- Tokens are DPAPI-encrypted outside the repo. A dry-run mode (`npm run start:dry`) covers the whole flow without posting.
+
+**App**
+- New pages: Home, Ideas, Discover, Publish, Performance, Channels and Accounts. Video page tabs: Overview, Script & voice, Publish, Ask for changes.
+
 ## 0.1.0 (2026-12-10)
 
 First public release.

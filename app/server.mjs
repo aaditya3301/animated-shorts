@@ -1,6 +1,4 @@
-// Animated Shorts — local web app.
-//   npm start            (opens http://127.0.0.1:4321)
-//   npm start -- --no-open --port 5000
+// Animated Shorts — local web app (started by app/boot.mjs via `npm start`).
 // Binds to 127.0.0.1 only. Node built-ins, no framework, no build step.
 import {spawn, spawnSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -8,8 +6,17 @@ import http from 'node:http';
 import path from 'node:path';
 import {ROOT, loadConfig, loadLocalConfig, pythonBin, saveLocalConfig} from '../scripts/config.mjs';
 import {checks} from '../scripts/system.mjs';
-import {activeJobFor, cancel, enqueue, events, getJob, listJobs, loadJobs, usageTotals} from './lib/jobs.mjs';
-import {deleteStory, isSlug, listStories, slugify, storyDetail} from './lib/stories.mjs';
+import {lintStory} from '../scripts/lint-script.mjs';
+import {activeJobFor, activeJobs, cancel, enqueue, events, getJob, ideas, listJobs, loadJobs, usageTotals} from './lib/jobs.mjs';
+import {deleteStory, isSlug, listStories, readMeta, slugify, storyDetail, writeMeta} from './lib/stories.mjs';
+import {CAPTIONS, FORMATS, THEMES, deleteChannel, getChannel, getResearch, listChannels, saveChannel} from './lib/channels.mjs';
+import {getDiscovery, listDiscoveries} from './lib/discover.mjs';
+import {accounts, cancelPost, posts, pubEvents, publicFileFor, readPackage, reschedule, retryPost, schedule, setServerPort, startScheduler, tick} from './lib/publish.mjs';
+import {accountHealth, diagnose, getAnalytics, startAnalytics, syncAll} from './lib/analytics.mjs';
+import {dmLog, pollComments, startAutomations} from './lib/automations.mjs';
+import {dataFile, readJson, writeJson} from './lib/store.mjs';
+import * as yt from './lib/platforms/youtube.mjs';
+import * as ig from './lib/platforms/instagram.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -19,6 +26,8 @@ const flag = (name) => {
 const PORT = Number(flag('--port') || process.env.PORT || loadConfig().app?.port || 4321);
 const HOST = '127.0.0.1';
 const WEB = path.join(ROOT, 'app', 'web');
+const REDIRECT = `http://127.0.0.1:${PORT}/oauth/youtube/callback`;
+setServerPort(PORT);
 
 const VOICES = {
 	en: [
@@ -30,6 +39,8 @@ const VOICES = {
 		{id: 'am_puck', label: 'Puck — playful male (US)', engine: 'kokoro'},
 		{id: 'bf_emma', label: 'Emma — female (UK)', engine: 'kokoro'},
 		{id: 'bm_george', label: 'George — male (UK)', engine: 'kokoro'},
+		{id: 'af_heart:0.6+am_michael:0.4', label: 'Blend — Heart × Michael (unique)', engine: 'kokoro'},
+		{id: 'af_bella:0.5+bf_emma:0.5', label: 'Blend — Bella × Emma (unique)', engine: 'kokoro'},
 	],
 	hi: [
 		{id: 'hi-IN-SwaraNeural', label: 'Swara — female (Hindi, online)', engine: 'edge'},
@@ -38,46 +49,39 @@ const VOICES = {
 		{id: 'hm_omega', label: 'Omega — male (Hindi, offline)', engine: 'kokoro'},
 	],
 };
+const ALL_VOICES = [...VOICES.en, ...VOICES.hi];
 
 // ------------------------------------------------------------------ helpers
 
-const MIME = {
-	'.html': 'text/html; charset=utf-8',
-	'.js': 'text/javascript; charset=utf-8',
-	'.css': 'text/css; charset=utf-8',
-	'.svg': 'image/svg+xml',
-	'.png': 'image/png',
-	'.jpg': 'image/jpeg',
-	'.mp4': 'video/mp4',
-	'.wav': 'audio/wav',
-	'.json': 'application/json',
-	'.ico': 'image/x-icon',
-};
-
+const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.wav': 'audio/wav', '.webm': 'audio/webm', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.ico': 'image/x-icon'};
 const send = (res, code, body, type = 'application/json') => {
-	const data = type === 'application/json' ? JSON.stringify(body) : body;
 	res.writeHead(code, {'content-type': type, 'cache-control': 'no-store'});
-	res.end(data);
+	res.end(type === 'application/json' ? JSON.stringify(body) : body);
 };
 const fail = (res, code, message) => send(res, code, {error: message});
+const bad = (msg, code = 400) => Object.assign(new Error(msg), {code});
 
-const readBody = (req) =>
+const readRaw = (req, limit) =>
 	new Promise((resolve, reject) => {
-		let b = '';
+		const chunks = [];
+		let n = 0;
 		req.on('data', (c) => {
-			b += c;
-			if (b.length > 1e6) reject(new Error('body too large'));
+			n += c.length;
+			if (n > limit) reject(bad('upload too large', 413));
+			else chunks.push(c);
 		});
-		req.on('end', () => {
-			try {
-				resolve(b ? JSON.parse(b) : {});
-			} catch {
-				reject(new Error('invalid JSON'));
-			}
-		});
+		req.on('end', () => resolve(Buffer.concat(chunks)));
+		req.on('error', reject);
 	});
+const readBody = async (req) => {
+	const b = (await readRaw(req, 2e6)).toString('utf8');
+	try {
+		return b ? JSON.parse(b) : {};
+	} catch {
+		throw bad('invalid JSON');
+	}
+};
 
-/** Serves a file with HTTP Range support (needed for video seeking). */
 const serveFile = (req, res, file) => {
 	let st;
 	try {
@@ -98,202 +102,377 @@ const serveFile = (req, res, file) => {
 	fs.createReadStream(file).pipe(res);
 };
 
-/** Only files under out/ and public/ are exposed. */
+/** Only files under out/, public/ and data/references|research are exposed. */
 const safeFile = (rel) => {
 	const abs = path.resolve(ROOT, decodeURIComponent(rel));
-	const ok = ['out', 'public'].some((d) => abs.startsWith(path.join(ROOT, d) + path.sep));
-	return ok ? abs : null;
+	const allowed = [path.join(ROOT, 'out'), path.join(ROOT, 'public'), path.join(ROOT, 'data', 'references'), path.join(ROOT, 'data', 'research')];
+	return allowed.some((d) => abs.startsWith(d + path.sep)) ? abs : null;
 };
+const fileUrl = (abs) => '/files/' + path.relative(ROOT, abs).split(path.sep).map(encodeURIComponent).join('/');
 
 const openExternal = (target, reveal = false) => {
 	if (process.platform === 'win32') {
 		if (reveal) spawn('explorer', [`/select,${target}`], {detached: true, windowsHide: true}).unref();
 		else spawn('cmd', ['/c', 'start', '""', target], {detached: true, windowsHide: true}).unref();
-	} else if (process.platform === 'darwin') {
-		spawn('open', reveal ? ['-R', target] : [target], {detached: true}).unref();
-	} else {
-		spawn('xdg-open', [reveal ? path.dirname(target) : target], {detached: true}).unref();
-	}
+	} else if (process.platform === 'darwin') spawn('open', reveal ? ['-R', target] : [target], {detached: true}).unref();
+	else spawn('xdg-open', [reveal ? path.dirname(target) : target], {detached: true}).unref();
 };
 
 let studio = null;
 const startStudio = () => {
 	if (studio && studio.exitCode === null) return;
-	studio = spawn(process.execPath, [path.join(ROOT, 'node_modules/@remotion/cli/remotion-cli.js'), 'studio', 'src/index.ts', '--no-open', '--port', '3000'], {
-		cwd: ROOT,
-		windowsHide: true,
-		stdio: 'ignore',
-	});
+	studio = spawn(process.execPath, [path.join(ROOT, 'node_modules/@remotion/cli/remotion-cli.js'), 'studio', 'src/index.ts', '--no-open', '--port', '3000'], {cwd: ROOT, windowsHide: true, stdio: 'ignore'});
 };
 
-const sampleCache = new Map();
-const voiceSample = (voice) =>
-	new Promise((resolve, reject) => {
-		const all = [...VOICES.en, ...VOICES.hi];
-		const v = all.find((x) => x.id === voice);
-		if (!v) return reject(new Error('unknown voice'));
-		const file = path.join(ROOT, 'out', 'samples', `${voice}.wav`);
-		const url = `/files/out/samples/${voice}.wav`;
-		if (fs.existsSync(file)) return resolve(url);
-		if (sampleCache.has(voice)) return sampleCache.get(voice).then(resolve, reject);
+const sampleName = (v) => v.replace(/[^A-Za-z0-9_.-]/g, '_');
+const sampleJobs = new Map();
+const voiceSample = (voice) => {
+	const v = ALL_VOICES.find((x) => x.id === voice);
+	if (!v) return Promise.reject(bad('unknown voice'));
+	const file = path.join(ROOT, 'out', 'samples', `${sampleName(voice)}.wav`);
+	const url = fileUrl(file);
+	if (fs.existsSync(file)) return Promise.resolve(url);
+	if (!sampleJobs.has(voice)) {
 		const lang = VOICES.hi.includes(v) ? 'hi' : 'en-us';
 		const p = new Promise((ok, no) => {
 			const c = spawn(pythonBin(), ['scripts/voice.py', '--sample', voice, '--engine', v.engine, '--lang', lang], {cwd: ROOT, windowsHide: true, env: {...process.env, PYTHONIOENCODING: 'utf-8'}});
-			c.on('close', (code) => (code === 0 && fs.existsSync(file) ? ok(url) : no(new Error('voice sample failed'))));
+			c.on('close', (code) => (code === 0 && fs.existsSync(file) ? ok(url) : no(bad('voice sample failed', 500))));
 			c.on('error', no);
-		});
-		sampleCache.set(voice, p);
-		p.finally(() => sampleCache.delete(voice)).then(resolve, reject);
-	});
+		}).finally(() => sampleJobs.delete(voice));
+		sampleJobs.set(voice, p);
+	}
+	return sampleJobs.get(voice);
+};
+
+const storyDir = (slug) => path.join(ROOT, 'src', 'stories', slug);
+const needSlug = (slug) => {
+	if (!isSlug(slug) || !fs.existsSync(storyDir(slug))) throw bad('story not found', 404);
+	return slug;
+};
+
+const fullStory = (slug) => {
+	const d = storyDetail(slug);
+	if (!d) throw bad('story not found', 404);
+	const story = readJson(path.join(storyDir(slug), 'story.json'), {});
+	const qa = readJson(path.join(ROOT, 'out', 'qa', slug, 'qa.json'));
+	const recDir = path.join(ROOT, 'public', 'stories', slug, 'recorded');
+	const recordings = fs.existsSync(recDir) ? Object.fromEntries(fs.readdirSync(recDir).map((f) => [f.replace(/\.[^.]+$/, ''), fileUrl(path.join(recDir, f))])) : {};
+	return {
+		...d,
+		job: activeJobFor(slug)?.id || null,
+		jobs: listJobs().filter((j) => j.slug === slug).slice(0, 10),
+		meta: readMeta(slug),
+		storyMeta: {hookText: story.hookText || '', theme: story.theme || 'paper', captionStyle: story.captionStyle || '', hooks: story.hooks || [], format: story.format, cast: story.cast || [], sources: story.sources || []},
+		package: readPackage(slug),
+		lint: d.hasScript ? lintStory(slug) : null,
+		qa: qa ? {...qa, sheetUrl: qa.sheet ? fileUrl(path.join(ROOT, qa.sheet)) : null, firstUrl: qa.first ? fileUrl(path.join(ROOT, qa.first)) : null} : null,
+		posts: posts.all().filter((p) => p.slug === slug),
+		recordings,
+	};
+};
+
+const dashboard = async () => {
+	const stories = listStories();
+	const allPosts = posts.all();
+	const now = Date.now();
+	const scheduledSlugs = new Set(allPosts.filter((p) => !['failed', 'cancelled'].includes(p.status)).map((p) => p.slug));
+	const needsApproval = stories.filter((s) => s.status === 'rendered' && !scheduledSlugs.has(s.slug));
+	const upcoming = allPosts.filter((p) => ['scheduled', 'uploading', 'publishing', 'queued-on-platform'].includes(p.status)).sort((a, b) => a.scheduledAt - b.scheduledAt).slice(0, 8);
+	const published = allPosts.filter((p) => p.status === 'published');
+	const week = published.filter((p) => (p.publishedAt || 0) > now - 7 * 86400000);
+	const sum = (k) => week.reduce((a, p) => a + (getAnalytics(p.id).snapshots.at(-1)?.metrics?.[k] || 0), 0);
+	const acc = await accounts();
+	const alerts = [];
+	if (acc.instagram.connected && acc.instagram.daysLeft != null && acc.instagram.daysLeft < 10) alerts.push(`Instagram token expires in ${acc.instagram.daysLeft} days — refresh it in Accounts.`);
+	if (allPosts.some((p) => p.status === 'failed')) alerts.push(`${allPosts.filter((p) => p.status === 'failed').length} post(s) failed — see Publish.`);
+	if (acc.dryRun) alerts.push('Dry-run mode is on: nothing is really posted (Settings → Publishing).');
+	return {
+		counts: {videos: stories.length, rendered: stories.filter((s) => s.status === 'rendered').length, ideas: ideas.all().filter((i) => i.status === 'inbox').length, published: published.length},
+		needsApproval: needsApproval.slice(0, 8),
+		upcoming,
+		activeJobs: activeJobs(),
+		week: {posts: week.length, views: sum('views'), likes: sum('likes'), shares: sum('shares')},
+		usage: usageTotals(),
+		accounts: acc,
+		alerts,
+	};
+};
+
+const performance = () =>
+	posts
+		.all()
+		.filter((p) => ['published', 'queued-on-platform'].includes(p.status))
+		.sort((a, b) => (b.publishedAt || b.scheduledAt || 0) - (a.publishedAt || a.scheduledAt || 0))
+		.map((p) => ({...p, metrics: getAnalytics(p.id).snapshots.at(-1)?.metrics || null, lastSync: getAnalytics(p.id).snapshots.at(-1)?.at || null, diagnosis: diagnose(p)}));
 
 // ------------------------------------------------------------------ routes
 
-const routes = [
-	['GET', /^\/api\/stories$/, () => listStories().map((s) => ({...s, job: activeJobFor(s.slug)?.id || null}))],
-	[
-		'GET',
-		/^\/api\/stories\/([a-z0-9-]+)$/,
-		(_, [slug]) => {
-			const d = storyDetail(slug);
-			if (!d) throw Object.assign(new Error('story not found'), {code: 404});
-			return {...d, job: activeJobFor(slug)?.id || null, jobs: listJobs().filter((j) => j.slug === slug).slice(0, 10)};
-		},
-	],
-	[
-		'POST',
-		/^\/api\/videos$/,
-		async (body) => {
-			const idea = String(body.idea || '').trim();
-			if (idea.length < 8) throw Object.assign(new Error('Describe the idea in a sentence or two.'), {code: 400});
-			if (idea.length > 2000) throw Object.assign(new Error('Keep the idea under 2000 characters.'), {code: 400});
-			const formats = ['story', 'life-hack', 'explainer', 'build', 'myth-vs-fact'];
-			const input = {
-				idea,
-				format: formats.includes(body.format) ? body.format : 'story',
-				lang: body.lang === 'hi' ? 'hi' : 'en',
-				voice: [...VOICES.en, ...VOICES.hi].some((v) => v.id === body.voice) ? body.voice : null,
-				seconds: [30, 45, 60].includes(Number(body.seconds)) ? Number(body.seconds) : 45,
-				character: String(body.character || '').replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 30) || null,
-			};
-			const slug = slugify(idea);
-			fs.mkdirSync(path.join(ROOT, 'src', 'stories', slug), {recursive: true});
-			return enqueue({type: 'create', slug, title: idea.slice(0, 70), input});
-		},
-	],
-	[
-		'POST',
-		/^\/api\/stories\/([a-z0-9-]+)\/(render|revoice|stills|revise)$/,
-		async (body, [slug, action]) => {
-			const d = storyDetail(slug);
-			if (!d) throw Object.assign(new Error('story not found'), {code: 404});
-			if (activeJobFor(slug)) throw Object.assign(new Error('This video already has a job running.'), {code: 409});
-			if (action !== 'revise' && !d.hasCode) throw Object.assign(new Error('This story has no animation yet. Use Revise to ask Claude to animate it.'), {code: 400});
-			if (action === 'revise') {
-				const feedback = String(body.feedback || '').trim();
-				if (feedback.length < 3) throw Object.assign(new Error('Write what you want changed.'), {code: 400});
-				return enqueue({type: 'revise', slug, title: d.title, input: {feedback: feedback.slice(0, 3000)}});
-			}
-			return enqueue({type: action, slug, title: d.title});
-		},
-	],
-	[
-		'DELETE',
-		/^\/api\/stories\/([a-z0-9-]+)$/,
-		(_, [slug]) => {
-			if (!isSlug(slug) || !storyDetail(slug)) throw Object.assign(new Error('story not found'), {code: 404});
-			if (activeJobFor(slug)) throw Object.assign(new Error('Cancel the running job first.'), {code: 409});
-			deleteStory(slug);
-			spawnSync(process.execPath, ['scripts/sync-stories.mjs'], {cwd: ROOT, windowsHide: true});
-			events.emit('stories');
-			return {ok: true};
-		},
-	],
-	[
-		'POST',
-		/^\/api\/stories\/([a-z0-9-]+)\/reveal$/,
-		(_, [slug]) => {
-			const video = path.join(ROOT, 'out', `${slug}.mp4`);
-			openExternal(fs.existsSync(video) ? video : path.join(ROOT, 'src', 'stories', slug), true);
-			return {ok: true};
-		},
-	],
-	[
-		'POST',
-		/^\/api\/studio$/,
-		() => {
-			startStudio();
-			return {url: 'http://localhost:3000'};
-		},
-	],
-	['GET', /^\/api\/jobs$/, () => listJobs()],
-	[
-		'GET',
-		/^\/api\/jobs\/([a-z0-9]+)$/,
-		(_, [id]) => getJob(id) ?? Promise.reject(Object.assign(new Error('job not found'), {code: 404})),
-	],
-	['POST', /^\/api\/jobs\/([a-z0-9]+)\/cancel$/, (_, [id]) => ({ok: cancel(id)})],
-	['GET', /^\/api\/system$/, () => ({checks: checks(), platform: process.platform})],
-	['GET', /^\/api\/voices$/, () => VOICES],
-	['POST', /^\/api\/voices\/sample$/, async (body) => ({url: await voiceSample(String(body.voice || ''))})],
-	['GET', /^\/api\/usage$/, () => usageTotals()],
-	['GET', /^\/api\/settings$/, () => ({config: loadConfig(), local: loadLocalConfig()})],
-	[
-		'PUT',
-		/^\/api\/settings$/,
-		(body) => {
-			const patch = {};
-			const v = body.voice || {};
-			const pick = (lang) => {
-				const opts = VOICES[lang];
-				const name = v[lang]?.name;
-				const found = opts.find((o) => o.id === name);
-				if (!found) return undefined;
-				const speed = Math.min(1.4, Math.max(0.7, Number(v[lang]?.speed) || 1));
-				return {engine: found.engine, name: found.id, speed};
-			};
-			const en = pick('en');
-			const hi = pick('hi');
-			if (en || hi) patch.voice = {...(en && {en}), ...(hi && {hi})};
-			if (body.whisper) patch.whisper = {bin: String(body.whisper.bin || '').slice(0, 400), model: String(body.whisper.model || '').slice(0, 400)};
-			if (body.render) patch.render = {concurrency: Math.max(0, Math.min(16, Number(body.render.concurrency) || 0)), crf: Math.max(12, Math.min(30, Number(body.render.crf) || 18))};
-			if (body.claude?.bin) patch.claude = {bin: String(body.claude.bin).slice(0, 400)};
-			// The model stays Sonnet; it is not configurable from the UI.
-			return {config: saveLocalConfig(patch)};
-		},
-	],
-];
+const R = [];
+const route = (method, pattern, handler) => R.push([method, new RegExp(`^${pattern}$`), handler]);
+
+route('GET', '/api/health', () => ({ok: true}));
+route('GET', '/api/dashboard', () => dashboard());
+
+// stories
+route('GET', '/api/stories', () => listStories().map((s) => ({...s, job: activeJobFor(s.slug)?.id || null, posts: posts.all().filter((p) => p.slug === s.slug).map((p) => ({platform: p.platform, status: p.status}))})));
+route('GET', '/api/stories/([a-z0-9-]+)', (_, [slug]) => fullStory(needSlug(slug)));
+route('POST', '/api/stories/([a-z0-9-]+)/(render|revoice|stills|revise)', (body, [slug, action]) => {
+	const d = storyDetail(needSlug(slug));
+	if (activeJobFor(slug)) throw bad('This video already has a job running.', 409);
+	if (action !== 'revise' && !d.hasCode) throw bad('This story has no animation yet. Use "Ask for changes" to have Claude animate it.');
+	if (action === 'revise') {
+		const feedback = String(body.feedback || '').trim();
+		if (feedback.length < 3) throw bad('Write what you want changed.');
+		return enqueue({type: 'revise', slug, title: d.title, input: {feedback: feedback.slice(0, 3000)}});
+	}
+	return enqueue({type: action, slug, title: d.title});
+});
+route('DELETE', '/api/stories/([a-z0-9-]+)', (_, [slug]) => {
+	needSlug(slug);
+	if (activeJobFor(slug)) throw bad('Cancel the running job first.', 409);
+	deleteStory(slug);
+	spawnSync(process.execPath, ['scripts/sync-stories.mjs'], {cwd: ROOT, windowsHide: true});
+	events.emit('stories');
+	return {ok: true};
+});
+route('POST', '/api/stories/([a-z0-9-]+)/reveal', (_, [slug]) => {
+	const video = path.join(ROOT, 'out', `${slug}.mp4`);
+	openExternal(fs.existsSync(video) ? video : storyDir(needSlug(slug)), true);
+	return {ok: true};
+});
+route('PUT', '/api/stories/([a-z0-9-]+)/package', (body, [slug]) => {
+	needSlug(slug);
+	const pkg = {...readPackage(slug), ...body};
+	writeJson(path.join(storyDir(slug), 'package.json'), pkg);
+	return pkg;
+});
+route('PUT', '/api/stories/([a-z0-9-]+)/style', (body, [slug]) => {
+	needSlug(slug);
+	const f = path.join(storyDir(slug), 'story.json');
+	const s = readJson(f, {});
+	if (body.theme && THEMES.includes(body.theme)) s.theme = body.theme;
+	if (body.captionStyle && CAPTIONS.includes(body.captionStyle)) s.captionStyle = body.captionStyle;
+	if (typeof body.hookText === 'string') s.hookText = body.hookText.slice(0, 60);
+	if (typeof body.flash === 'boolean') s.flash = body.flash;
+	fs.writeFileSync(f, JSON.stringify(s, null, 2) + '\n');
+	return {ok: true, note: 'Re-render to apply.'};
+});
+route('POST', '/api/stories/([a-z0-9-]+)/record/([A-Za-z][A-Za-z0-9-]*)', async (_, [slug, scene], req) => {
+	needSlug(slug);
+	const story = readJson(path.join(storyDir(slug), 'story.json'), {});
+	if (!story.scenes?.some((s) => s.id === scene)) throw bad('unknown scene', 404);
+	const buf = await readRaw(req, 25e6);
+	if (buf.length < 1000) throw bad('recording is empty');
+	const dir = path.join(ROOT, 'public', 'stories', slug, 'recorded');
+	fs.mkdirSync(dir, {recursive: true});
+	for (const f of fs.readdirSync(dir).filter((f) => f.startsWith(`${scene}.`))) fs.rmSync(path.join(dir, f));
+	const ext = /ogg/.test(req.headers['content-type'] || '') ? 'ogg' : /wav/.test(req.headers['content-type'] || '') ? 'wav' : 'webm';
+	fs.writeFileSync(path.join(dir, `${scene}.${ext}`), buf);
+	return {ok: true, url: fileUrl(path.join(dir, `${scene}.${ext}`))};
+});
+route('DELETE', '/api/stories/([a-z0-9-]+)/record/([A-Za-z][A-Za-z0-9-]*)', (_, [slug, scene]) => {
+	const dir = path.join(ROOT, 'public', 'stories', needSlug(slug), 'recorded');
+	if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir).filter((f) => f.startsWith(`${scene}.`))) fs.rmSync(path.join(dir, f));
+	return {ok: true};
+});
+route('POST', '/api/studio', () => {
+	startStudio();
+	return {url: 'http://localhost:3000'};
+});
+
+// create
+route('POST', '/api/videos', (body) => {
+	const idea = String(body.idea || '').trim();
+	if (idea.length < 8) throw bad('Describe the idea in a sentence or two.');
+	if (idea.length > 3000) throw bad('Keep the idea under 3000 characters.');
+	const channel = getChannel(body.channel || 'main');
+	const input = {
+		idea,
+		channel: channel.id,
+		format: FORMATS.includes(body.format) ? body.format : 'story',
+		lang: body.lang === 'hi' ? 'hi' : body.lang === 'en' ? 'en' : channel.language,
+		voice: ALL_VOICES.some((v) => v.id === body.voice) ? body.voice : null,
+		seconds: [30, 45, 60].includes(Number(body.seconds)) ? Number(body.seconds) : 45,
+		character: String(body.character || '').replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 30) || null,
+		reference: /^[A-Za-z0-9_-]{11}$/.test(body.reference || '') ? body.reference : null,
+	};
+	const slug = slugify(body.title || idea);
+	fs.mkdirSync(storyDir(slug), {recursive: true});
+	if (body.ideaId && ideas.get(body.ideaId)) ideas.update(body.ideaId, {status: 'used', slug});
+	return enqueue({type: 'create', slug, title: (body.title || idea).slice(0, 70), input});
+});
+
+// channels + research
+route('GET', '/api/channels', () => listChannels().map((c) => ({...c, hasResearch: !!getResearch(c.id)})));
+route('PUT', '/api/channels/([a-z0-9-]+)', (body, [id]) => saveChannel({...getChannel(id), ...body, id}));
+route('POST', '/api/channels', (body) => saveChannel({...body, id: body.id || slugify(body.name || 'channel')}));
+route('DELETE', '/api/channels/([a-z0-9-]+)', (_, [id]) => {
+	if (listChannels().length <= 1) throw bad('Keep at least one channel.');
+	deleteChannel(id);
+	return {ok: true};
+});
+route('GET', '/api/channels/([a-z0-9-]+)/research', (_, [id]) => ({markdown: getResearch(id)}));
+route('POST', '/api/channels/([a-z0-9-]+)/research', (_, [id]) => enqueue({type: 'research', title: `Audience research: ${getChannel(id).name}`, input: {channel: id}}));
+
+// ideas
+route('GET', '/api/ideas', (_, __, req) => {
+	const ch = new URL(req.url, 'http://x').searchParams.get('channel');
+	return ideas
+		.all()
+		.filter((i) => !ch || i.channel === ch)
+		.sort((a, b) => (a.status === b.status ? (b.score || 0) - (a.score || 0) : a.status === 'inbox' ? -1 : 1));
+});
+route('POST', '/api/ideas/generate', (body) => enqueue({type: 'ideas', title: `Ideas for ${getChannel(body.channel || 'main').name}`, input: {channel: body.channel || 'main', count: Math.min(30, Math.max(4, Number(body.count) || 12)), references: (body.references || []).filter((r) => /^[A-Za-z0-9_-]{11}$/.test(r))}}));
+route('PUT', '/api/ideas/([a-z0-9]+)', (body, [id]) => ideas.update(id, {status: ['inbox', 'used', 'archived'].includes(body.status) ? body.status : undefined}) ?? Promise.reject(bad('idea not found', 404)));
+route('DELETE', '/api/ideas/([a-z0-9]+)', (_, [id]) => (ideas.remove(id), {ok: true}));
+
+// discover + references
+route('GET', '/api/discover', () => listDiscoveries());
+route('GET', '/api/discover/([a-z0-9]+)', (_, [id]) => getDiscovery(id) ?? Promise.reject(bad('not found', 404)));
+route('POST', '/api/discover', (body) => {
+	const q = String(body.query || '').trim();
+	if (!q) throw bad('Enter hashtags or keywords.');
+	return enqueue({type: 'discover', title: `Discover: ${q}`, input: {query: q.slice(0, 120), perTag: Math.min(60, Number(body.perTag) || 30)}});
+});
+route('GET', '/api/references', () => {
+	const dir = dataFile('references');
+	if (!fs.existsSync(dir)) return [];
+	return fs
+		.readdirSync(dir)
+		.map((id) => ({...readJson(path.join(dir, id, 'meta.json'), {id}), breakdown: readJson(path.join(dir, id, 'breakdown.json')), sheet: fs.existsSync(path.join(dir, id, 'sheet.jpg')) ? fileUrl(path.join(dir, id, 'sheet.jpg')) : null}))
+		.sort((a, b) => (b.at || 0) - (a.at || 0));
+});
+route('POST', '/api/references', (body) => {
+	const url = String(body.url || '').trim();
+	if (!/(youtube\.com\/shorts\/|youtu\.be\/|v=)[A-Za-z0-9_-]{11}/.test(url)) throw bad('Paste a YouTube Shorts link.');
+	return enqueue({type: 'breakdown', title: 'Break down reference', input: {url}});
+});
+
+// publish
+route('GET', '/api/posts', () => posts.all().sort((a, b) => (b.scheduledAt || 0) - (a.scheduledAt || 0)));
+route('POST', '/api/stories/([a-z0-9-]+)/schedule', (body, [slug]) => {
+	needSlug(slug);
+	const when = body.when === 'now' ? 'now' : Number.isFinite(Number(body.when)) && Number(body.when) > 0 ? Number(body.when) : 'next';
+	const platforms = (body.platforms || []).filter((p) => ['youtube', 'instagram'].includes(p));
+	if (!platforms.length) throw bad('Pick at least one platform.');
+	writeMeta(slug, {approvedAt: Date.now()});
+	return schedule({slug, channel: body.channel || readMeta(slug).channel || 'main', platforms, when, meta: body.meta || {}});
+});
+route('POST', '/api/posts/([a-z0-9]+)/cancel', (_, [id]) => cancelPost(id));
+route('POST', '/api/posts/([a-z0-9]+)/retry', (_, [id]) => retryPost(id));
+route('PUT', '/api/posts/([a-z0-9]+)', (body, [id]) => reschedule(id, Number(body.scheduledAt)));
+route('POST', '/api/posts/([a-z0-9]+)/fix', (_, [id]) => {
+	const p = posts.get(id);
+	if (!p) throw bad('post not found', 404);
+	const d = diagnose(p);
+	const fixes = d.findings.filter((f) => f.check !== 'winner');
+	if (!fixes.length) throw bad('Nothing to fix — this post is doing fine.');
+	if (activeJobFor(p.slug)) throw bad('This video already has a job running.', 409);
+	const feedback = `Make a NEW VERSION to re-test (${p.platform === 'instagram' ? 'as a trial Reel' : 'as a new Short'}). Diagnosis from real analytics:\n${fixes.map((f) => `- ${f.check}: ${f.signal} → ${f.action}`).join('\n')}\nUse the next-best hook from story.json "hooks" if the hook is the problem.`;
+	return enqueue({type: 'revise', slug: p.slug, title: `Fix: ${p.title}`, input: {feedback, fromPost: id}});
+});
+route('GET', '/api/performance', () => performance());
+route('POST', '/api/performance/sync', async () => ({synced: await syncAll()}));
+route('GET', '/api/posts/([a-z0-9]+)/analytics', (_, [id]) => ({...getAnalytics(id), diagnosis: posts.get(id) ? diagnose(posts.get(id)) : null}));
+route('GET', '/api/account-health', () => accountHealth());
+route('GET', '/api/dm-log', () => dmLog().slice(-200).reverse());
+route('POST', '/api/dm/poll', async () => ({sent: await pollComments()}));
+
+// accounts
+route('GET', '/api/accounts', () => accounts());
+route('POST', '/api/accounts/youtube/client', (body) => yt.setClient(body.json ?? body));
+route('GET', '/api/accounts/youtube/connect', () => ({url: yt.authUrl({redirectUri: REDIRECT}), redirectUri: REDIRECT}));
+route('POST', '/api/accounts/youtube/disconnect', () => yt.disconnect());
+route('POST', '/api/accounts/instagram', (body) => ig.connectWithToken({accessToken: String(body.accessToken || '').trim(), host: body.host === 'graph.facebook.com' ? 'graph.facebook.com' : 'graph.instagram.com', igUserId: body.igUserId || undefined}));
+route('POST', '/api/accounts/instagram/refresh', () => ig.refreshIfNeeded({force: true}));
+route('POST', '/api/accounts/instagram/disconnect', () => ig.disconnect());
+
+// jobs, system, settings
+route('GET', '/api/jobs', () => listJobs());
+route('GET', '/api/jobs/([a-z0-9]+)', (_, [id]) => getJob(id) ?? Promise.reject(bad('job not found', 404)));
+route('POST', '/api/jobs/([a-z0-9]+)/cancel', (_, [id]) => ({ok: cancel(id)}));
+route('GET', '/api/system', () => ({checks: checks(), platform: process.platform}));
+route('GET', '/api/voices', () => VOICES);
+route('POST', '/api/voices/sample', async (body) => ({url: await voiceSample(String(body.voice || ''))}));
+route('GET', '/api/usage', () => usageTotals());
+route('GET', '/api/settings', () => ({config: loadConfig(), local: loadLocalConfig()}));
+route('PUT', '/api/settings', (body) => {
+	const patch = {};
+	const v = body.voice || {};
+	const pick = (lang) => {
+		const found = VOICES[lang].find((o) => o.id === v[lang]?.name);
+		if (!found) return undefined;
+		return {engine: found.engine, name: found.id, speed: Math.min(1.4, Math.max(0.7, Number(v[lang]?.speed) || 1))};
+	};
+	const en = pick('en');
+	const hi = pick('hi');
+	if (en || hi) patch.voice = {...(en && {en}), ...(hi && {hi})};
+	if (body.lexicon && typeof body.lexicon === 'object') patch.voice = {...(patch.voice || {}), lexicon: Object.fromEntries(Object.entries(body.lexicon).slice(0, 200).map(([k, val]) => [String(k).slice(0, 40), String(val).slice(0, 60)]))};
+	if (body.whisper) patch.whisper = {bin: String(body.whisper.bin || '').slice(0, 400), model: String(body.whisper.model || '').slice(0, 400), multilingual: String(body.whisper.multilingual || '').slice(0, 400)};
+	if (body.render) patch.render = {concurrency: Math.max(0, Math.min(16, Number(body.render.concurrency) || 0)), crf: Math.max(12, Math.min(30, Number(body.render.crf) || 18))};
+	if (body.claude?.bin) patch.claude = {bin: String(body.claude.bin).slice(0, 400)};
+	if (body.publishing) patch.publishing = {dryRun: !!body.publishing.dryRun};
+	return {config: saveLocalConfig(patch), note: body.publishing ? 'Restart the app (Ctrl+C, then npm start) to apply the dry-run change.' : undefined};
+});
+
+// ------------------------------------------------------------------ server
+
+const oauthPage = (title, msg) => `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:16px system-ui;padding:40px;max-width:560px;margin:auto"><h2>${title}</h2><p>${msg}</p><p><a href="/#/accounts">Back to the app</a></p></body>`;
 
 const server = http.createServer(async (req, res) => {
 	try {
 		const u = new URL(req.url, `http://${HOST}`);
 		const p = u.pathname;
 
-		// Reject cross-site requests to the API (the app only talks to itself).
+		// Requests arriving through the temporary Cloudflare tunnel may only fetch the one video being posted.
+		if (req.headers['cf-ray'] || req.headers['cf-connecting-ip']) {
+			const m = p.match(/^\/public\/([a-f0-9]{36})\.mp4$/);
+			if (p === '/api/health') return send(res, 200, {ok: true});
+			const f = m && publicFileFor(m[1]);
+			return f ? serveFile(req, res, f) : fail(res, 404, 'not found');
+		}
+
 		const origin = req.headers.origin;
 		if (origin && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return fail(res, 403, 'forbidden origin');
+
+		if (p === '/oauth/youtube/callback') {
+			try {
+				const r = await yt.handleCallback(Object.fromEntries(u.searchParams), {redirectUri: REDIRECT});
+				return send(res, 200, oauthPage('YouTube connected ✓', `Connected to <b>${r.channel?.title || 'your channel'}</b>. You can close this tab.`), 'text/html; charset=utf-8');
+			} catch (e) {
+				return send(res, 400, oauthPage('YouTube connection failed', String(e.message).replace(/</g, '&lt;')), 'text/html; charset=utf-8');
+			}
+		}
 
 		if (p === '/api/events') {
 			res.writeHead(200, {'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive'});
 			res.write('retry: 2000\n\n');
 			const on = (type) => (data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data ?? {})}\n\n`);
-			const handlers = {job: on('job'), log: on('log'), stories: on('stories')};
-			for (const [k, h] of Object.entries(handlers)) events.on(k, h);
+			const handlers = [
+				[events, 'job', on('job')],
+				[events, 'log', on('log')],
+				[events, 'stories', on('stories')],
+				[pubEvents, 'change', on('posts')],
+				[pubEvents, 'log', on('postlog')],
+			];
+			for (const [em, k, h] of handlers) em.on(k, h);
 			const ping = setInterval(() => res.write(': ping\n\n'), 20000);
 			req.on('close', () => {
 				clearInterval(ping);
-				for (const [k, h] of Object.entries(handlers)) events.off(k, h);
+				for (const [em, k, h] of handlers) em.off(k, h);
 			});
 			return;
 		}
 
 		if (p.startsWith('/api/')) {
-			for (const [method, re, handler] of routes) {
+			for (const [method, re, handler] of R) {
 				const m = p.match(re);
 				if (!m || req.method !== method) continue;
-				const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req) : {};
-				const out = await handler(body, m.slice(1));
+				const isRaw = /\/record\//.test(p);
+				const body = ['POST', 'PUT'].includes(req.method) && !isRaw ? await readBody(req) : {};
+				const out = await handler(body, m.slice(1), req);
 				if (/stories|videos/.test(p) && req.method !== 'GET') events.emit('stories');
-				return send(res, 200, out);
+				return send(res, 200, out ?? {ok: true});
 			}
 			return fail(res, 404, 'no such endpoint');
 		}
@@ -306,13 +485,11 @@ const server = http.createServer(async (req, res) => {
 		const rel = p === '/' ? 'index.html' : p.slice(1);
 		const f = path.resolve(WEB, rel);
 		if (f.startsWith(WEB + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) return serveFile(req, res, f);
-		return serveFile(req, res, path.join(WEB, 'index.html')); // SPA fallback
+		return serveFile(req, res, path.join(WEB, 'index.html'));
 	} catch (e) {
 		fail(res, e.code && Number.isInteger(e.code) ? e.code : 500, e.message || 'error');
 	}
 });
-
-// ------------------------------------------------------------------ boot
 
 const boot = async () => {
 	const missing = checks().filter((c) => c.required && !c.ok);
@@ -323,9 +500,13 @@ const boot = async () => {
 	}
 	for (const c of checks().filter((x) => x.required && !x.ok)) console.warn(`! ${c.label}: ${c.fix}`);
 	loadJobs();
+	const bgLog = (l) => console.log(`[bg] ${l}`);
+	startScheduler();
+	startAnalytics(bgLog);
+	startAutomations(bgLog);
 	server.listen(PORT, HOST, () => {
 		const url = `http://${HOST}:${PORT}`;
-		console.log(`\n  Animated Shorts is running at ${url}\n  Press Ctrl+C to stop.\n`);
+		console.log(`\n  Animated Shorts is running at ${url}${process.env.SHORTS_DRY_RUN === '1' ? '  (DRY RUN: nothing is really posted)' : ''}\n  Press Ctrl+C to stop.\n`);
 		if (!argv.includes('--no-open')) openExternal(url);
 	});
 	server.on('error', (e) => {
@@ -340,3 +521,4 @@ const shutdown = () => {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 boot();
+void tick;

@@ -21,7 +21,11 @@ jobs:
       - name: Typecheck Remotion project
         run: npm run typecheck
       - name: Check JavaScript syntax
-        run: for f in app/*.mjs app/lib/*.mjs scripts/*.mjs app/web/app.js; do node --check "$f"; done
+        run: for f in app/*.mjs app/lib/*.mjs app/lib/platforms/*.mjs scripts/*.mjs app/web/app.js app/web/js/*.js; do node --check "$f"; done
+      - name: Platform connector tests (offline)
+        run: npm test
+      - name: Lint example scripts
+        run: for d in src/stories/*/; do node scripts/lint-script.mjs "$(basename "$d")"; done
       - name: Check Python syntax
         run: python -m py_compile scripts/voice.py scripts/sounds.py
       - name: Validate JSON manifests

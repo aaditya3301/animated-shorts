@@ -15,11 +15,19 @@ y    0 ┌───────────────────────�
  1920  └────────────────────────┘
 ```
 
-- Keep the right 120 px free of key info; the like and comment buttons sit there.
+- Keep everything inside x 60–960. Nothing may extend past the canvas edges: cards, charts, chips and characters must fit completely, even mid-animation. The right 120 px stays free of key info, because the like and comment buttons sit there.
 - Big text is 90-170 px. Nothing under 40 px.
 - Use at most 3 things moving at once, with one focal point per beat.
 - When a character and text share a scene, put the text above the head (head top ≈ `GROUND − 420·scale`).
 - Bursts (`Confetti`) fly over everything drawn before them. Start them away from numbers and titles, or render the text after the `<Stage>` so it stays on top.
+
+## Camera grammar (measured from top animated story channels)
+
+- Something moves in about 90% of frames. The shell's creep means no hold is static. Add direction on top of it.
+- **Push in on the key noun** of the line: start about 3 frames before its `cue()`, glide 14–20 frames, zoom 1.2–1.4.
+- **Kick** on impacts (`kicks`), and use a `whip` transition or a `Flash` for jumps in place or time.
+- Use one big camera move per scene at most. Let the next scene reset it.
+- Different colours or themes for different channels are fine, but stay consistent within one video.
 
 ## Timing
 

@@ -1,0 +1,129 @@
+{
+  "title": "CTC vs In-Hand: The Vanishing Salary",
+  "lang": "en-us",
+  "format": "explainer",
+  "targetSeconds": 45,
+  "voice": {
+    "engine": "kokoro",
+    "name": "am_michael",
+    "speed": 1.05
+  },
+  "theme": "night",
+  "captionStyle": "highlight",
+  "hookText": "CTC IS NOT YOUR SALARY",
+  "keywords": [
+    "₹6 lakh",
+    "₹50,000",
+    "CTC",
+    "variable",
+    "PF",
+    "₹40,000",
+    "deductions"
+  ],
+  "hooks": [
+    {
+      "text": "Your ₹6 lakh offer is not ₹50,000 a month.",
+      "formula": "5 The Reveal",
+      "score": 9.5
+    },
+    {
+      "text": "Your first salary will be ₹10,000 short. Here's why.",
+      "formula": "3 The Mistake",
+      "score": 8.5
+    },
+    {
+      "text": "If you just got your first offer letter, read this before signing.",
+      "formula": "21 The Direct Address",
+      "score": 8
+    },
+    {
+      "text": "₹6 lakh a year is ₹50,000 a month. Except it isn't.",
+      "formula": "4 Contrarian Flip",
+      "score": 8
+    },
+    {
+      "text": "₹50,000 on paper. About ₹40,000 in your bank.",
+      "formula": "18 The Comparison",
+      "score": 7.5
+    },
+    {
+      "text": "Check three lines on your offer before you sign it.",
+      "formula": "20 The Deadline",
+      "score": 7.5
+    },
+    {
+      "text": "Where do ten thousand rupees of your salary vanish?",
+      "formula": "9 The Question",
+      "score": 7
+    },
+    {
+      "text": "Arjun's ₹6 lakh offer paid ₹40,000 a month. Not a mistake.",
+      "formula": "15 The Receipt",
+      "score": 7
+    },
+    {
+      "text": "Stop dividing your CTC by twelve.",
+      "formula": "13 The Warning",
+      "score": 7
+    },
+    {
+      "text": "Nobody tells you CTC is not what you earn.",
+      "formula": "14 The List",
+      "score": 5.5
+    }
+  ],
+  "cast": [
+    "arjun",
+    "sam"
+  ],
+  "leadIn": 0.3,
+  "gap": 0.3,
+  "tail": 1.2,
+  "scenes": [
+    {
+      "id": "hook",
+      "say": "Your ₹6 lakh offer is not ₹50,000 a month. Arjun just learned that.",
+      "visual": "Frame 0: Arjun holds an offer letter with a big '₹6,00,000' stamp; a glowing '₹50,000 / month' bubble floats above him. On 'not' a red cross slashes the bubble; on 'Arjun' the camera nudges toward him."
+    },
+    {
+      "id": "rehook",
+      "say": "He'd already spent it in his head. Rent, phone EMI, a treat for mom. But where do ten thousand rupees vanish?",
+      "visual": "Three thought-bubble icons pop on 'rent', 'phone', 'mom', each at its spoken word. On 'vanish' the ₹50,000 number flickers and a ₹10,000 chunk breaks off and fades out."
+    },
+    {
+      "id": "pie",
+      "say": "CTC is the whole pie. Your bank account only gets some slices.",
+      "visual": "A pie chart draws itself labelled CTC ₹6L. On 'slices' it cuts into wedges; a small bank icon sits to the side waiting with a plate."
+    },
+    {
+      "id": "variable",
+      "say": "Slice one: variable pay. Say ₹60,000 a year, paid only if targets are hit.",
+      "visual": "Wedge 1 lifts out and is labelled VARIABLE ₹60,000 with a dotted outline and a small target icon. On 'paid only if' the wedge turns translucent; Arjun's monthly figure ticks down."
+    },
+    {
+      "id": "pf",
+      "say": "Slice two: PF. Your share and your company's share both go to a locked account.",
+      "visual": "Wedge 2 slides toward a padlocked piggy-bank labelled PF. Two coins drop in on 'your share' and 'company's share'; the lock clicks on 'locked'."
+    },
+    {
+      "id": "tax",
+      "say": "Slice three: tax and small deductions. They come out before you see a rupee.",
+      "visual": "Wedge 3 labelled TAX + DEDUCTIONS is snipped off by scissors on 'come out'. Arjun watches an empty plate; the monthly figure ticks down again."
+    },
+    {
+      "id": "aha",
+      "say": "So ₹50,000 becomes about ₹40,000. Same offer, ten thousand less to spend.",
+      "visual": "The ₹50,000 counter rolls down to ₹40,000 on 'about'; a bar chart shows two bars, tall and short, with a '₹10,000' gap bracket on 'ten thousand'. Arjun's face goes from wide-eyed to understanding."
+    },
+    {
+      "id": "sam",
+      "say": "Sam's trick: ask for the salary breakup before you sign. Check three lines: variable, PF, and deductions.",
+      "visual": "Sam enters beside Arjun holding a clipboard. A checklist with three lines appears; each is ticked exactly when its word (variable, PF, deductions) is spoken."
+    },
+    {
+      "id": "cta",
+      "say": "Send this to a friend holding an offer letter. Because ₹6 lakh is not ₹50,000 a month.",
+      "visual": "A 'Send to a friend' pill pops on 'Send'. Arjun and Sam wave; on the last words the original ₹50,000 bubble returns with the red cross, echoing frame 1."
+    }
+  ]
+}

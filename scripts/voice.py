@@ -82,9 +82,44 @@ def kokoro_say(text: str, voice: str, speed: float, lang: str) -> np.ndarray:
             str(ROOT / "models" / "kokoro-v1.0.onnx"),
             str(ROOT / "models" / "voices-v1.0.bin"),
         )
-    samples, sr = _kokoro.create(text, voice=voice, speed=speed, lang=lang)
+    samples, sr = _kokoro.create(text, voice=kokoro_voice(voice), speed=speed, lang=lang)
     assert sr == SR, sr
     return samples.astype(np.float32)
+
+
+def kokoro_voice(spec: str):
+    """'af_heart' or a blend like 'af_heart:0.6+af_bella:0.4' (a unique channel voice)."""
+    if "+" not in spec and ":" not in spec:
+        return spec
+    parts = []
+    for item in spec.split("+"):
+        name, _, w = item.partition(":")
+        parts.append((name.strip(), float(w or 1)))
+    total = sum(w for _, w in parts) or 1.0
+    return sum(_kokoro.get_voice_style(n) * (w / total) for n, w in parts)
+
+
+def apply_lexicon(text: str, lexicon: dict) -> str:
+    """Pronunciation fixes for TTS only (captions keep the script's spelling)."""
+    for k, v in (lexicon or {}).items():
+        text = re.sub(rf"(?<![\w]){re.escape(k)}(?![\w])", v, text, flags=re.IGNORECASE)
+    return text
+
+
+def load_recording(path: Path) -> np.ndarray:
+    """A scene recorded by the user in the app (any format ffmpeg reads) -> mono 24 kHz, edges trimmed."""
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "r.wav"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-i", str(path), "-ac", "1", "-ar", str(SR),
+             "-af", "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,"
+                    "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08,areverse,"
+                    "highpass=f=70,afftdn=nf=-25,loudnorm=I=-18:TP=-2",
+             str(out)],
+            check=True,
+        )
+        samples, _ = sf.read(out, dtype="float32")
+    return samples
 
 
 def edge_say(text: str, voice: str, speed: float) -> tuple[np.ndarray, list[dict]]:
@@ -216,7 +251,7 @@ def speak(text: str, engine: str, vname: str, speed: float, lang: str) -> tuple[
 
 def sample(voice: str, engine: str, lang: str) -> None:
     """Short demo clip for the voice picker: out/samples/<voice>.wav"""
-    out = ROOT / "out" / "samples" / f"{voice}.wav"
+    out = ROOT / "out" / "samples" / (re.sub(r"[^A-Za-z0-9_.-]", "_", voice) + ".wav")
     out.parent.mkdir(parents=True, exist_ok=True)
     text = (
         "नमस्ते! ये आपकी अगली वीडियो की आवाज़ हो सकती है।"
@@ -263,9 +298,14 @@ def main() -> None:
     pieces: list[np.ndarray] = [np.zeros(int(lead_in * SR), np.float32)]
     t = lead_in
     scenes_out = []
+    lexicon = {**CONFIG.get("voice", {}).get("lexicon", {}), **story.get("lexicon", {})}
+    rec_dir = pub / "recorded"
     for idx, sc in enumerate(story["scenes"]):
         text = sc["say"].strip()
-        key = hashlib.sha1(f"{engine}|{vname}|{speed}|{lang}|{text}".encode()).hexdigest()[:12]
+        sc_speed = float(sc.get("speed", speed))
+        rec = next(iter(sorted(rec_dir.glob(f"{sc['id']}.*"))), None) if rec_dir.exists() else None
+        rec_tag = f"rec:{rec.name}:{rec.stat().st_mtime_ns}" if rec else ""
+        key = hashlib.sha1(f"{engine}|{vname}|{sc_speed}|{lang}|{text}|{json.dumps(lexicon, sort_keys=True)}|{rec_tag}".encode()).hexdigest()[:12]
         wav = cache / f"{idx:02d}-{sc['id']}-{key}.wav"
         meta = wav.with_suffix(".json")
         if wav.exists() and meta.exists() and not args.force:
@@ -273,8 +313,13 @@ def main() -> None:
             words = json.loads(meta.read_text(encoding="utf-8"))
             print(f"  [cache] {sc['id']}")
         else:
-            print(f"  [voice] {sc['id']}: {text[:60]}")
-            samples, heard = speak(text, engine, vname, speed, lang)
+            if rec:
+                print(f"  [recorded] {sc['id']}: {rec.name}")
+                samples = load_recording(rec)
+                heard = whisper_words(samples) if lang.startswith("en") else []
+            else:
+                print(f"  [voice] {sc['id']}: {text[:60]}")
+                samples, heard = speak(apply_lexicon(text, lexicon), engine, vname, sc_speed, lang)
             dur = len(samples) / SR
             words = align(script_words(text), heard, dur)
             for old in cache.glob(f"{idx:02d}-{sc['id']}-*"):

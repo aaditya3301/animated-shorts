@@ -45,7 +45,14 @@ run(process.execPath, [
 
 console.log('\n== master (loudness -14 LUFS)');
 const final = path.join(out, `${slug}.mp4`);
-run('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-c:v', 'copy', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', final]);
+run('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-c:v', 'copy', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.8:level=disabled', '-ar', '48000', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', final]);
 fs.rmSync(raw);
 run('ffmpeg', ['-v', 'error', '-y', '-ss', '2.5', '-i', final, '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '4', path.join(out, 'posters', `${slug}.jpg`)]);
+console.log('\n== qa');
+try {
+	const {qaVideo} = await import('./qa.mjs');
+	for (const c of qaVideo(slug).checks) console.log(`${c.level === 'ok' ? '✓' : c.level === 'error' ? '✗' : '!'} ${c.id.padEnd(10)} ${c.msg}`);
+} catch (e) {
+	console.log(`qa skipped: ${e.message}`);
+}
 console.log(`\ndone in ${((Date.now() - t0) / 1000).toFixed(0)}s -> ${final}`);

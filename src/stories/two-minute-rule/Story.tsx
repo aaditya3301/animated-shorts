@@ -77,7 +77,7 @@ const Hook: React.FC = () => {
 					]}
 				/>
 				{frame >= cardAt ? (
-					<g transform={`translate(540 ${lerp(-200, 545, drop)})`}>
+					<g transform={`translate(590 ${lerp(-200, 650, drop)})`}>
 						<g transform={`rotate(${frame * 2})`} opacity={0.5}>
 							{Array.from({length: 12}).map((_, i) => (
 								<path key={i} d="M 0 0 L -22 -230 L 22 -230 Z" fill={C.yellow} transform={`rotate(${i * 30})`} />
@@ -90,7 +90,7 @@ const Hook: React.FC = () => {
 					</g>
 				) : null}
 			</Stage>
-			<Counter from={0} to={47} a={cue('had')} b={cue('unfinished') + 4} x={540} y={300} size={210} label="UNFINISHED TASKS" />
+			<Counter from={0} to={47} a={cue('had')} b={cue('unfinished') + 4} x={540} y={480} size={190} label="UNFINISHED TASKS" />
 			{[0, 0.25, 0.5, 0.75, 1].map((k) => (
 				<Sfx key={k} name="tick" at={Math.round(lerp(cue('had'), cue('unfinished'), k))} volume={0.35} />
 			))}
@@ -474,7 +474,7 @@ const Result: React.FC = () => {
 const Cta: React.FC = () => {
 	const frame = useCurrentFrame();
 	const {cue, fps} = useScene();
-	const f = cue('follow');
+	const f = cue('send');
 	return (
 		<AbsoluteFill>
 			<Title text="TRY IT ONCE TODAY" at={cue('Try')} y={190} size={96} times={[cue('Try'), cue('it'), cue('once'), cue('today')]} accent={['today']} />
@@ -498,7 +498,7 @@ const Cta: React.FC = () => {
 						whiteSpace: 'nowrap',
 					}}
 				>
-					+ FOLLOW
+					➤ SEND TO A FRIEND
 				</div>
 			) : null}
 			<Stage>

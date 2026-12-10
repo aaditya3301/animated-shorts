@@ -1,0 +1,31 @@
+{
+  "$comment": "Used by scripts/lint-script.mjs and documented in skills/animated-shorts/references/humanizer.md. Matching is case-insensitive.",
+  "aiIsms": [
+    "in today's fast-paced world", "in today’s fast-paced world", "fast-paced world", "game-changer", "game changer", "delve", "unlock your", "unlocking your", "full potential",
+    "elevate your", "navigate the complexities", "tapestry", "in the realm of", "embark on", "a testament to", "it's important to note",
+    "it is important to note", "let's dive in", "let's dive into", "dive deep", "buckle up", "without further ado", "in conclusion", "revolutionize",
+    "seamlessly", "leverage", "harness the power", "ever-evolving", "look no further", "picture this", "imagine a world", "ever wondered",
+    "unleash", "supercharge", "transformative", "in the digital age", "the world of", "when it comes to", "at the end of the day"
+  ],
+  "badOpeners": [
+    "hey guys", "hi guys", "hello everyone", "welcome back", "welcome to", "today we", "today i'm going to", "in this video", "once upon a time",
+    "so,", "so basically", "let's talk about", "did you know"
+  ],
+  "baitPhrases": [
+    "like for part 2", "like for part two", "comment yes", "tag a friend", "tag 3 friends", "tag three friends", "double tap", "double-tap",
+    "follow for more", "drop a heart", "smash that", "share with 5", "like and subscribe"
+  ],
+  "ctaWords": ["follow", "subscribe", "comment", "save this", "send this", "share this", "like this", "link in bio", "dm me"],
+  "rehookMarkers": [
+    "but", "then", "until", "except", "turns out", "here's the", "here’s the", "wait", "the weird part", "plot twist", "and that's when",
+    "lekin", "par ", "magar", "phir", "tabhi", "लेकिन", "पर ", "मगर", "फिर", "तभी"
+  ],
+  "limits": {
+    "hookMaxWords": { "en": 10, "hi": 13 },
+    "hookTextWords": [2, 7],
+    "sentenceMaxWords": 22,
+    "wordsPerSecond": [2.4, 4.0],
+    "hookLandsBySeconds": 2.3,
+    "durationBand": { "30": [24, 38], "45": [36, 52], "60": [48, 66] }
+  }
+}

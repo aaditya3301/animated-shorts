@@ -7,6 +7,19 @@
     "name": "am_michael",
     "speed": 1.05
   },
+  "theme": "mint",
+  "hookText": "12 CHAPTERS. 1 NIGHT.",
+  "keywords": [
+    "12",
+    "25",
+    "Pomodoro",
+    "6",
+    "Six"
+  ],
+  "cast": [
+    "arjun",
+    "meera"
+  ],
   "leadIn": 0.3,
   "gap": 0.3,
   "tail": 1.4,
@@ -57,5 +70,6 @@
       "say": "Next time you panic, set a timer. Just 25 minutes.",
       "visual": "Arjun holds up the tomato timer; 'Just 25 minutes' card and a follow pill pop in."
     }
-  ]
+  ],
+  "captionStyle": "keyword"
 }

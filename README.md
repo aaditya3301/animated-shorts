@@ -4,9 +4,9 @@
 
 # Animated Shorts
 
-**Turn an idea into a code-animated YouTube Short. Claude writes it, your PC voices and renders it.**
+**From idea to posted, measured and improved: code-animated YouTube Shorts and Instagram Reels made with Claude.**
 
-Script → local voiceover → animation code → word-synced captions → 1080×1920 MP4.
+Research → hooks → script → local voiceover → animation code → word-synced captions → QA → schedule → post → analytics → fix flops.
 Every frame is drawn by React code in [Remotion](https://remotion.dev). There is no AI video generation and no stock footage.
 
 [![CI](https://github.com/aaditya3301/animated-shorts/actions/workflows/ci.yml/badge.svg)](https://github.com/aaditya3301/animated-shorts/actions/workflows/ci.yml)
@@ -14,31 +14,25 @@ Every frame is drawn by React code in [Remotion](https://remotion.dev). There is
 ![Remotion 4](https://img.shields.io/badge/Remotion-4.x-0b84f3.svg)
 ![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill%20%2B%20plugin-d97757.svg)
 
-<img src="docs/assets/frames.jpg" width="860" alt="Frames from the example video, The 2-Minute Rule" />
+<img src="docs/assets/frames.jpg" width="860" alt="Frames from the example videos" />
 
 </div>
 
-## Why
+## What it does
 
-Short animated explainers (a stick-figure character, a life hack, a tiny story, captions popping word by word) perform well on Shorts, and they are surprisingly well suited to code. This repo packages the whole pipeline:
-
-- **A desktop-style web app.** Type an idea, press *Generate*, watch progress live, then preview, revise and download.
-- **A Claude Code skill and plugin** that teaches Claude to script, animate, check and render these videos.
-- **A reusable animation library**: a posable character with expressions, flat SVG props, kinetic text, captions and sound effects.
-- **Local and free to run.** Voices come from Kokoro (offline) or edge-tts (Hindi). Sound effects and music are synthesised, so there is no Content ID risk. Rendering runs on CPU.
-
-## Features
-
-| | |
+| Stage | What happens |
 |---|---|
-| 🎬 **One-click generation** | Idea, format (story, life hack, explainer, build, myth vs fact), language, voice and length → finished MP4 |
-| ✍️ **Revisions in plain English** | "Make the hook faster and add a phone ringing in scene 2": Claude edits, then it re-renders |
-| 🗣️ **Voices** | 8 English voices (Kokoro, offline) and 4 Hindi voices (edge-tts online, or Kokoro offline), each with a preview button |
-| 💬 **Word-synced captions** | whisper.cpp alignment snapped to the script's spelling; animation beats trigger on spoken words |
-| 🔊 **Built-in sound** | Pop, tick, whoosh, thud, stamp, typing and success effects, plus a music bed, all generated in code |
-| 📊 **Usage tracking** | Tokens and API-equivalent cost per video and in total |
-| 🔒 **Safe by default** | Binds to `127.0.0.1`, rejects cross-site requests, Claude limited to the repo's files plus typecheck and preview |
-| 🇮🇳 **Hindi / Hinglish** | Devanagari-capable font (Baloo 2) and Hindi voices end to end |
+| 🔎 **Research** | **Audience research:** problems, frustrations, questions and the audience's own phrases, scored. **Outlier discovery:** YouTube Shorts that beat their channel by ×N. **Reference breakdowns:** hook formula, beats, pacing, mechanic. |
+| 💡 **Ideas** | An inbox of ideas, each with a hook test and CTR, retention, payoff and wow scores, built from your research and references. |
+| ✍️ **Script** | 10 hooks across 21 named formulas, ranked. A three-layer hook (spoken line + on-screen text + first frame). Story formulas, a humanizer pass and an automatic lint that catches AI-isms, bait, slow hooks, missing re-hooks and pacing problems. |
+| 🎨 **Animate** | Themes (paper, blueprint mint, night glow), 4 caption styles, camera grammar (creep, punch-ins, kicks, flash), a 12-character cast with 18 poses and 14 faces, a motion-graphics kit (charts, stat cards, phone UI, chat cards, calendar) and 22+ props. |
+| 🗣️ **Voice** | Kokoro (offline, English), with voice blends for a unique channel voice. edge-tts for Hindi. A pronunciation lexicon. **Record your own voice per scene** in the browser. |
+| ✅ **QA** | Loudness at −14 LUFS with a true-peak limiter, frozen-frame and black-frame detection, contact sheets, first-frame thumbnail. |
+| 📤 **Publish** | You approve each video, then it's scheduled into per-channel time slots. YouTube is scheduled with `publishAt`, so it posts even if your PC is off. Instagram Reels support **trial reels** (shown to non-followers first) and the AI label. |
+| 📈 **Learn** | Analytics sync: retention curve, average viewed, skip rate, shares, saves, non-follower reach. Each post is compared with your own baseline, and an ordered **flop diagnosis** (originality → hook → body → legibility → sends) leads to a one-click **"make a fixed version"**. |
+| 🤖 **Automate** | **Autopilot** makes videos overnight from your top ideas and waits for your approval. **Comment keyword → DM** on Instagram. |
+
+All writing steps run on **Claude Sonnet** through your Claude Code login. Voice, rendering and QA run locally for free.
 
 ## Quick start
 
@@ -46,139 +40,119 @@ Short animated explainers (a stick-figure character, a life hack, a tiny story, 
 - Node.js 20+
 - Python 3.10+
 - ffmpeg on your PATH
-- [Claude Code](https://docs.claude.com/en/docs/claude-code), logged in with a Pro or Max plan or an API key
+- [Claude Code](https://docs.claude.com/en/docs/claude-code), logged in
+- Optional: [yt-dlp](https://github.com/yt-dlp/yt-dlp) for Discover, and [whisper.cpp](https://github.com/ggerganov/whisper.cpp) for exact caption timing
 
 ```bash
 git clone https://github.com/aaditya3301/animated-shorts.git
 cd animated-shorts
 npm install
-npm start
+npm start          # first run: Python venv, voice model (~350 MB), sounds → opens http://127.0.0.1:4321
 ```
 
-`npm start` runs first-time setup automatically: it creates a Python virtualenv, downloads the Kokoro voice model (~350 MB) and synthesises the sound effects. Then it opens the app at **http://127.0.0.1:4321**.
-
-> **Optional:** install [whisper.cpp](https://github.com/ggerganov/whisper.cpp) for exact caption timing; without it, timings are estimated. Install the official Remotion agent skills with `npx skills add remotion-dev/skills` for deeper Remotion knowledge.
+To test the whole flow, posting included, without touching your accounts, run `npm run start:dry`.
 
 ## The app
 
-<img src="docs/assets/app-library.jpg" width="860" alt="Library view" />
+<img src="docs/assets/app-library.jpg" width="860" alt="Library" />
 
-| Page | What you can do |
+| Page | Purpose |
 |---|---|
-| **Library** | Every video with its poster, status and length. Search, then open one to play, download, re-render, re-record the voice, preview frames, open it in Remotion Studio, show its files or delete it. |
-| **New video** | Describe the idea and choose format, language, voice (with preview), length and an optional character name. |
-| **Activity** | Every job with its live step tracker and streaming log. Cancel anytime. |
-| **Settings** | System checks with fix hints, default voices and speed, render quality, whisper.cpp paths. |
+| **Home** | Videos waiting for approval, upcoming posts, running jobs, last-7-day views and alerts |
+| **New video** | Choose idea, channel, format (8 formulas), language, voice with preview, length and an optional reference |
+| **Library → video** | Play and download. Tabs: **Overview** (look, QA, script lint, usage), **Script & voice** (hook batch, record each line yourself), **Publish** (titles, captions, trial reel, schedule), **Ask for changes** |
+| **Ideas** | Audience research and a scored idea inbox, with one-click "Make video" |
+| **Discover** | Outlier search by hashtag, Short breakdowns, and "make one like this" |
+| **Publish** | Approval queue, upcoming posts by day, history |
+| **Performance** | Metrics against your baseline, the diagnosis, "make a fixed version", "more like this", and the DM log |
+| **Channels** | Niche, audience, tone, pillars, banned phrases, theme, captions, cast, voice, posting slots, autopilot and DM rules |
+| **Accounts** | Step-by-step guides to connect YouTube and Instagram |
+| **Settings** | System checks, voices, lexicon, render quality, whisper paths, dry run |
 
-<img src="docs/assets/app-video.jpg" width="860" alt="Video detail view" />
+<img src="docs/assets/app-video.jpg" width="860" alt="Video page: hook batch" />
 
-## How it works
+<img src="docs/assets/app-ideas.jpg" width="860" alt="Ideas: research-backed, scored idea inbox" />
 
-```
- idea ──► Claude Sonnet ──► story.json ──► voice.py ──► timeline.json + narration.wav
-          (script)          scenes+visuals  Kokoro/edge   word timings
-                                            + whisper.cpp
-                                                 │
-            Claude Sonnet ◄──────────────────────┘
-            (animate: writes Story.tsx with src/lib, runs typecheck,
-             renders preview frames and fixes what it sees)
-                                                 │
-                                   Remotion render ──► ffmpeg −14 LUFS ──► out/<slug>.mp4
-```
+## Connecting accounts
 
-Each writing step runs `claude -p --model sonnet` headless with a tight tool allow-list, no MCP servers and no web access. Voice, rendering and mastering are plain local commands. Jobs run one at a time, because rendering is CPU-heavy.
+Tokens are encrypted with Windows DPAPI under `%APPDATA%\animated-shorts\secrets`. They never touch the repo.
+
+**YouTube** (your own Google Cloud project, free):
+1. Create a project and enable **YouTube Data API v3** and **YouTube Analytics API**.
+2. Set up the OAuth consent screen: user type External (or Personal), add yourself as a test user, then **Publish app → In production**. Otherwise tokens expire every 7 days.
+3. Create credentials → OAuth client ID → **Desktop app**, and download the JSON.
+4. In the app: Accounts → paste the JSON → Connect.
+
+**Instagram** (Professional account: Creator or Business):
+1. On [Meta for Developers](https://developers.facebook.com/apps), create a **Business** app and add the **Instagram** product.
+2. Go to *API setup with Instagram business login*, add your account and **generate a token**.
+3. In the app: Accounts → paste the token. It refreshes itself automatically before its 60-day expiry.
+
+Posting a Reel needs a public video URL for about a minute. The app opens a temporary Cloudflare quick tunnel that serves **only that one file**, then closes it.
 
 ## Use it as a Claude Code skill
-
-Install the plugin:
 
 ```text
 /plugin marketplace add aaditya3301/animated-shorts
 /plugin install animated-shorts@animated-shorts
 ```
 
-or add just the skill with `npx skills add aaditya3301/animated-shorts`. Then ask Claude Code something like:
-
-> *make an animated short about why you shouldn't check your phone first thing in the morning*
-
-The skill ([`skills/animated-shorts/SKILL.md`](skills/animated-shorts/SKILL.md)) walks Claude through script → voice → animate → check → render. It sets up a workspace first if you aren't in one.
+You can also run `npx skills add aaditya3301/animated-shorts`. The skill ([`skills/animated-shorts/SKILL.md`](skills/animated-shorts/SKILL.md)) and its references cover hooks, story formulas, humanizer, packaging, research, performance, components and production rules.
 
 ## Command line
 
 | Command | What it does |
 |---|---|
-| `npm start` | Run the web app (`-- --port 5000 --no-open` to customise) |
+| `npm start` / `npm run start:dry` | Run the app (`-- --port 5000 --no-open`) |
 | `npm run setup` | One-time setup (safe to re-run) |
-| `npm run voice -- <slug>` | Record narration and word timings for a story |
-| `npm run stills -- <slug>` | Render one preview frame per scene plus a contact sheet |
-| `npm run make -- <slug>` | Voice, render and master to `out/<slug>.mp4` (add `--skip-voice` or `--revoice`) |
-| `npm run studio` | Open Remotion Studio for live, frame-accurate preview |
-| `npm run typecheck` | Regenerate the story registry and typecheck |
+| `npm run voice -- <slug>` | Narration + word timings |
+| `npm run lint -- <slug>` | Script checks |
+| `npm run stills -- <slug>` | Preview frame per scene + contact sheet |
+| `npm run make -- <slug>` | Voice → render → master → QA (`--skip-voice`, `--revoice`) |
+| `npm run qa -- <slug>` | QA a rendered video |
+| `npm run studio` | Remotion Studio |
+| `npm test` | Platform connector tests (offline) |
 
 ## Project structure
 
 ```
-animated-shorts/
-├── app/                    local web app (Node built-ins, no framework, no build step)
-│   ├── server.mjs          HTTP API, job queue, live events (SSE)
-│   ├── lib/                jobs, Claude runner, story store
-│   └── web/                index.html, app.js, styles.css
-├── skills/animated-shorts/ the Claude Code skill (SKILL.md + references/)
-├── .claude-plugin/         plugin + marketplace manifests
-├── src/
-│   ├── lib/                animation library: Character, props, text, captions, shell, motion
-│   └── stories/<slug>/     one folder per video: story.json, timeline.json, Story.tsx
-├── scripts/                setup, voice.py, sounds.py, stills, make, config
-├── public/                 sfx, music, narration audio
-├── docs/                   research notes, screenshots
-└── shorts.config.json      defaults (override in shorts.config.local.json or the app's Settings)
+app/
+  server.mjs, boot.mjs        HTTP API + scheduler + analytics + automations (Node built-ins only)
+  lib/                        jobs, claude prompts, channels, discover, publish, analytics, automations,
+                              platforms/{youtube,instagram}.mjs, tunnel, secrets (DPAPI)
+  web/                        UI: app.js + js/{core,make,grow,setup}.js, styles.css (no build step)
+skills/animated-shorts/       Claude Code skill + references (hooks, formulas, humanizer, packaging, research, performance…)
+src/lib/                      animation library: Character, cast, props, ui kit, Camera, captions, themes, Shell
+src/stories/<slug>/           story.json · timeline.json · Story.tsx · package.json
+scripts/                      setup, voice.py, sounds.py, lint-script, stills, make, qa, config
+docs/                         research notes, reel teardown, v0.2 plan, screenshots
 ```
-
-## Configuration
-
-`shorts.config.json` holds the defaults. Your overrides go in `shorts.config.local.json` (git-ignored), which the Settings page writes for you.
-
-| Key | Default | Meaning |
-|---|---|---|
-| `claude.model` | `sonnet` | Model for all writing steps |
-| `claude.bin` | `claude` | Claude Code CLI command or path |
-| `voice.en` / `voice.hi` | `af_heart` / `hi-IN-SwaraNeural` | Default voice per language |
-| `whisper.bin`, `whisper.model` | `whisper-cli`, `models/ggml-base.en.bin` | Caption alignment (optional) |
-| `render.concurrency`, `render.crf` | auto, 18 | Render speed and quality |
-| `app.port` | 4321 | Web app port |
 
 ## Cost
 
-Voice, captions, music and rendering are free and local. Only the writing steps use Claude.
+Voice, captions, music, rendering and QA are free and local. Measured Claude Sonnet usage:
 
-One measured run (*The Night-Before Trick*, 46 s, Claude Sonnet, Dec 2026):
+| Job | Written | Read (mostly cache) |
+|---|---|---|
+| Audience research | ~3.4k tokens | ~100k |
+| 8–12 ideas | ~3.4k tokens | ~100k |
+| A full video (hooks, script, lint, animate, self-check) | ~20–25k tokens | ~1.5M |
 
-| Step | Written | Read (mostly prompt cache) | Turns |
-|---|---|---|---|
-| Script | 2.1k tokens | 146k | 5 |
-| Animate + self-check | 20.4k tokens | 1.47M | 38 |
-| **Total** | **22.5k** | **1.6M** | **43**, about **$0.83** at Sonnet API prices |
-
-On a Pro or Max plan, this counts toward your usage limits instead of costing money. The app shows exact numbers per video.
+On Pro or Max this counts toward your usage limits. The app shows exact numbers per job and per video.
 
 ## Good to know
 
-- **YouTube monetisation.** YouTube's *inauthentic content* policy (2025-26) demonetises templated, mass-produced videos. Reuse the components, but give every video its own story and point of view.
-- **Remotion licence.** Remotion is free for individuals and companies of up to 3 people. Larger companies need a [company licence](https://www.remotion.dev/license). This project stays on Remotion 4.x.
-- **edge-tts** uses Microsoft Edge's online read-aloud service. It is unofficial and may change; the offline Kokoro Hindi voices are the fallback.
-- **Rendering speed.** A 45 s video renders in ~2-5 min on a 6-core laptop CPU. No GPU is needed.
+- **YouTube's inauthentic-content policy** demonetises templated, mass-produced videos. Every video here has its own story, and each channel has its own visual identity. Keep it that way.
+- **AI disclosure:** fully animated cartoons don't need YouTube's "altered or synthetic" flag, and you can turn it on per channel anyway. Instagram's `is_ai_generated` label is on by default.
+- **Remotion licence:** free for individuals and companies of up to 3 people ([details](https://www.remotion.dev/license)). This project stays on 4.x.
+- **edge-tts** (Hindi voices) is an unofficial endpoint; the offline Kokoro Hindi voices are the fallback.
+- **Comment → DM** uses polling and Instagram private replies (one per commenter, within 7 days). Meta may require Advanced Access before you can message commenters who aren't testers; the app shows Meta's error if so.
+- **Rendering** takes roughly 2–5 minutes per 45 s video on a laptop CPU. No GPU is needed.
 
-## Roadmap
+## Credits
 
-- [ ] YouTube upload (OAuth) with title, description and schedule
-- [ ] Preset-scene mode (script-only generation, very low token use)
-- [ ] More characters, props and backgrounds; per-channel visual themes
-- [ ] Batch generation from a list of ideas
-
-## Contributing
-
-PRs are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Research notes behind the stack choices are in [docs/research.md](docs/research.md).
+The hook, retention, packaging and diagnosis guidance is distilled from [vyralcontent/content-skills](https://github.com/vyralcontent/content-skills) (MIT, © 2026 Vyral). The design study behind v0.2 is in [`docs/analysis/reels-2026-12.md`](docs/analysis/reels-2026-12.md). See [CREDITS.md](CREDITS.md).
 
 ## License
 
-[MIT](LICENSE). Voices: Kokoro-82M (Apache-2.0). Font: Baloo 2 (OFL). Remotion has [its own licence](https://www.remotion.dev/license).
+[MIT](LICENSE)
