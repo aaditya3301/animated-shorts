@@ -8,6 +8,9 @@ import ctc_vs_in_hand_vanishing_s from './ctc-vs-in-hand-vanishing/story.json';
 import {Story as night_before_trick} from './night-before-trick/Story';
 import night_before_trick_t from './night-before-trick/timeline.json';
 import night_before_trick_s from './night-before-trick/story.json';
+import {Story as tomato_that_fixed_studying} from './tomato-that-fixed-studying/Story';
+import tomato_that_fixed_studying_t from './tomato-that-fixed-studying/timeline.json';
+import tomato_that_fixed_studying_s from './tomato-that-fixed-studying/story.json';
 import {Story as two_minute_rule} from './two-minute-rule/Story';
 import two_minute_rule_t from './two-minute-rule/timeline.json';
 import two_minute_rule_s from './two-minute-rule/story.json';
@@ -20,5 +23,6 @@ const meta = (s: Record<string, unknown>): StoryMeta => {
 export const stories: {id: string; Story: React.FC<{timeline: Timeline; music?: string}>; timeline: Timeline; meta: StoryMeta}[] = [
 	{id: 'ctc-vs-in-hand-vanishing', Story: ctc_vs_in_hand_vanishing, timeline: ctc_vs_in_hand_vanishing_t as Timeline, meta: meta(ctc_vs_in_hand_vanishing_s as Record<string, unknown>)},
 	{id: 'night-before-trick', Story: night_before_trick, timeline: night_before_trick_t as Timeline, meta: meta(night_before_trick_s as Record<string, unknown>)},
+	{id: 'tomato-that-fixed-studying', Story: tomato_that_fixed_studying, timeline: tomato_that_fixed_studying_t as Timeline, meta: meta(tomato_that_fixed_studying_s as Record<string, unknown>)},
 	{id: 'two-minute-rule', Story: two_minute_rule, timeline: two_minute_rule_t as Timeline, meta: meta(two_minute_rule_s as Record<string, unknown>)},
 ];

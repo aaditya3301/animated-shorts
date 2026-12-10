@@ -10,6 +10,7 @@ import {collection, readJson} from './store.mjs';
 import {getChannel} from './channels.mjs';
 import {nextSlot} from './schedule.mjs';
 import * as yt from './platforms/youtube.mjs';
+import {processPendingComments} from './firstcomment.mjs';
 import * as ig from './platforms/instagram.mjs';
 import {openTunnel} from './tunnel.mjs';
 
@@ -130,15 +131,19 @@ const publishYouTube = async (p) => {
 		containsSyntheticMedia: !!o.syntheticMedia,
 		onProgress: (f) => posts.update(p.id, {progress: Math.round(f * 100)}),
 	});
+	// A scheduled video is private until its publish time and YouTube refuses comments on private videos,
+	// so for those the comment is posted later by processPendingComments (see firstcomment.mjs).
 	let commentId = null;
-	if (p.firstComment) {
+	if (p.firstComment && future) {
+		logPost(p.id, 'First comment will be posted once the video goes public.');
+	} else if (p.firstComment) {
 		try {
 			commentId = (await yt.postComment(r.videoId, p.firstComment)).commentId;
 		} catch (e) {
-			logPost(p.id, `First comment failed: ${e.message}`);
+			logPost(p.id, `First comment failed (will retry): ${e.message}`);
 		}
 	}
-	return {remoteId: r.videoId, url: r.url, status: future ? 'queued-on-platform' : 'published', publishedAt: future ? null : Date.now(), commentId};
+	return {remoteId: r.videoId, url: r.url, status: future ? 'queued-on-platform' : 'published', publishedAt: future ? null : Date.now(), commentId, commentPending: !!p.firstComment && !commentId};
 };
 
 const publishInstagram = async (p) => {
@@ -185,6 +190,7 @@ export const tick = async () => {
 			posts.update(p.id, {status: 'published', publishedAt: p.scheduledAt});
 			pubEvents.emit('change');
 		}
+		await processPendingComments({posts, yt, log: logPost});
 	} finally {
 		busy = false;
 	}

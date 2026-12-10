@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: the first comment on a scheduled YouTube video failed with HTTP 403, because the video is private until its publish time and YouTube refuses comments on private videos. The comment now waits until the video is public (checked every minute), retries on failure, and gives up with a clear log line after 5 failures or 2 hours.
 - `npm run brand`: renders a channel profile picture (800×800, bulb with a "+1" badge, readable at 48 px) and a banner (2048×1152, name and tagline inside the safe area, two cast members pointing at the title) in the app's own style. Output goes to `out/brand/<name>/`, with a preview that shows the round crop and the safe area.
 - A privacy policy (`PRIVACY.md`) for the Google OAuth consent screen.
 
