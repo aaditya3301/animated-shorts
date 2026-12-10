@@ -56,3 +56,7 @@ The camera grammar, caption spec and story arc in `story-formulas.md` and `produ
 | Baloo 2 font (Google Fonts) | OFL-1.1 |
 
 All sound effects and music are synthesised by `scripts/sounds.py` and belong to this project (MIT).
+
+## Interface design
+
+The app's visual direction (quiet chrome, the video frames as the one rich moment, timecode tags as the signature) was set with [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), CC BY 4.0. No unslop files are redistributed in this repo.

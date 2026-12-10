@@ -107,7 +107,7 @@ export const listVoices = async () => {
 				id: `el:${v.voice_id}`,
 				voiceId: v.voice_id,
 				name,
-				label: `★ ${name}${desc.length ? ` — ${desc.join(' - ')}` : ''}${who ? ` (${who})` : ''} · ElevenLabs`,
+				label: `${name}${desc.length ? ` — ${desc.join(' - ')}` : ''}${who ? ` (${who})` : ''} · ElevenLabs`,
 				engine: 'elevenlabs',
 				lang: l.language || (v.verified_languages || []).find((x) => x.language)?.language || 'en',
 				category: v.category,

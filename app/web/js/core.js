@@ -38,7 +38,7 @@ const ICONS = {
 	record: '<circle cx="12" cy="12" r="6"/>',
 };
 export const icon = (name, cls = '') =>
-	`<i data-icon="${name}" class="${cls}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg></i>`;
+	`<i data-icon="${name}" class="${cls}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg></i>`;
 export const paintIcons = (root = document) => root.querySelectorAll('i[data-icon]:empty').forEach((el) => (el.outerHTML = icon(el.dataset.icon)));
 
 export const $ = (s, r = document) => r.querySelector(s);

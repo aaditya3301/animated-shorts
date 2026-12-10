@@ -68,7 +68,7 @@ const voiceLabel = (voice) => {
 	const id = voice?.name;
 	if (!id) return null;
 	const all = [...el.cachedVoices(), ...VOICES.en, ...VOICES.hi];
-	return all.find((x) => x.id === id)?.label.replace(/^★ /, '') || id;
+	return all.find((x) => x.id === id)?.label || id;
 };
 
 // ------------------------------------------------------------------ helpers
@@ -285,6 +285,13 @@ const dashboard = async () => {
 		},
 		brands,
 		daily: dailyViews(published),
+		readyList: (() => {
+			const taken = new Set(ctx.allPosts.filter((p) => !['failed', 'cancelled'].includes(p.status)).map((p) => p.slug));
+			return ctx.stories
+				.filter((x) => x.status === 'rendered' && !taken.has(x.slug))
+				.slice(0, 12)
+				.map((x) => ({...x, brand: name[x.channel] || x.channel}));
+		})(),
 		top: published
 			.map((p) => ({id: p.id, slug: p.slug, title: p.title, platform: p.platform, brand: name[p.channel || 'main'] || p.channel, url: p.url, views: latestMetrics(p).views || 0}))
 			.sort((x, y) => y.views - x.views)
@@ -626,7 +633,7 @@ const server = http.createServer(async (req, res) => {
 				const others = [];
 				for (const c of listChannels()) if (c.id !== brand.id && (await brandAccounts(c.id)).youtube.channel?.id === r.channel?.id) others.push(c.name);
 				const warn = others.length ? `<br><br><span style="color:#c0392b"><b>Note:</b> this YouTube channel is also connected to ${others.map((n) => `<b>${n.replace(/</g, '&lt;')}</b>`).join(', ')}. Each brand should have its own channel.</span>` : '';
-				return send(res, 200, oauthPage('YouTube connected ✓', `<b>${(r.channel?.title || 'Your channel').replace(/</g, '&lt;')}</b> is now connected to the brand <b>${brand.name.replace(/</g, '&lt;')}</b>. You can close this tab.${warn}`), 'text/html; charset=utf-8');
+				return send(res, 200, oauthPage('YouTube connected', `<b>${(r.channel?.title || 'Your channel').replace(/</g, '&lt;')}</b> is now connected to the brand <b>${brand.name.replace(/</g, '&lt;')}</b>. You can close this tab.${warn}`), 'text/html; charset=utf-8');
 			} catch (e) {
 				return send(res, 400, oauthPage('YouTube connection failed', String(e.message).replace(/</g, '&lt;')), 'text/html; charset=utf-8');
 			}

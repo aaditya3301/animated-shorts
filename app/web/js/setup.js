@@ -62,7 +62,7 @@ export const channelsView = async (_, query) => {
 					<label class="check-row"><input type="checkbox" name="dm_enabled" ${c.commentDm.enabled ? 'checked' : ''}> <b>Comment keyword → DM</b> on Instagram (experimental)</label>
 					<label class="field"><span>Rules <small>(KEYWORD = message, one per line; videos can add their own)</small></span><textarea class="input" name="dm_rules" rows="3" placeholder="GUIDE = Here's the free guide: https://…">${esc((c.commentDm.rules || []).map((r) => `${r.keyword} = ${r.message}`).join('\n'))}</textarea></label>
 				</div>
-				<div class="row end">${channels.length > 1 ? `<button type="button" class="btn danger" id="delCh">${icon('trash')} Delete brand</button>` : ''}<button class="btn primary">${icon('check')} Save brand</button></div>
+				<div class="row end">${channels.length > 1 ? `<button type="button" class="btn danger" id="delCh">${icon('trash')} Delete brand</button>` : ''}<button class="btn primary">Save brand</button></div>
 			</div>
 		</form>`;
 	$('#pick').addEventListener('change', (e) => (location.hash = `#/channels?id=${e.target.value}`));
@@ -172,7 +172,7 @@ export const accountsView = async () => {
 					<li>Then open each brand and click <b>Connect YouTube</b>. One Google account can own several channels; pick the right one each time.</li>
 				</ol>
 				<label class="field"><span>OAuth client JSON</span><textarea class="input mono" id="ytJson" rows="3" placeholder='{"installed":{"client_id":"…","client_secret":"…"}}'></textarea></label>
-				<div class="row end"><button class="btn primary" id="ytSave">${icon('check')} Save client</button></div>
+				<div class="row end"><button class="btn" id="ytSave">Save client</button></div>
 			</div>
 			<div class="card pad stack">
 				<div class="section-title"><h2>${icon('instagram')} Getting an Instagram token</h2><span class="small muted">once per brand</span></div>
@@ -199,7 +199,7 @@ export const accountsView = async () => {
 						<div class="row"><button class="btn danger" id="elOff">Disconnect</button></div>`
 					: `<p class="muted">Studio-quality narration. Without it the app uses the free offline Kokoro voices.</p>
 						<label class="field"><span>API key</span><input class="input mono" id="elKey" placeholder="sk_…" autocomplete="off"></label>
-						<div class="row end"><button class="btn primary" id="elSave">${icon('check')} Connect ElevenLabs</button></div>`
+						<div class="row end"><button class="btn" id="elSave">Connect ElevenLabs</button></div>`
 			}
 		</div>`;
 	$('#ytSave').addEventListener(
@@ -275,7 +275,7 @@ export const settingsView = async () => {
 				<label class="field"><span>English model (.bin)</span><input class="input mono" name="whisper_model" value="${esc(config.whisper.model)}"></label>
 				<label class="field"><span>Multilingual model <small>(for breaking down non-English references)</small></span><input class="input mono" name="whisper_multilingual" value="${esc(config.whisper.multilingual || '')}"></label>
 				<label class="field"><span>Claude Code CLI</span><input class="input mono" name="claude_bin" value="${esc(config.claude.bin)}"><small>Command or full path. The model always stays Sonnet.</small></label>
-				<div class="row end"><button class="btn primary">${icon('check')} Save settings</button></div>
+				<div class="row end"><button class="btn primary">Save settings</button></div>
 			</form>
 		</div>`;
 	$('#recheck').addEventListener('click', () => settingsView());

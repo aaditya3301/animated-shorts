@@ -33,7 +33,9 @@ const link = (key, href, ic, label, extra = '') => `<a href="${href}" data-nav="
 
 const loadBrands = async () => {
 	try {
-		state.brands = (await api('/api/accounts')).brands || [];
+		const acc = await api('/api/accounts');
+		state.brands = acc.brands || [];
+		$('#dryRun').hidden = !acc.dryRun;
 	} catch {
 		/* server restarting */
 	}

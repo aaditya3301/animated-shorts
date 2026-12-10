@@ -35,7 +35,7 @@ export const library = async (_, query) => {
 	v.innerHTML = `
 		<div class="page-head">
 			<div><h1>Library</h1><p>${stories.length} videos · ${stories.filter((s) => s.status === 'rendered').length} rendered</p></div>
-			<a class="btn primary" href="#/create">${icon('plus')} New video</a>
+			<a class="btn" href="#/create">${icon('plus')} Custom video</a>
 		</div>
 		<div class="toolbar"><select class="input" id="brandSel" style="max-width:220px"><option value="">All brands</option>${brands.map((b) => `<option value="${esc(b.id)}" ${b.id === brand ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select><input class="input" id="search" placeholder="Search videos…" type="search"></div>
 		<div class="grid" id="grid"></div>`;
@@ -250,22 +250,24 @@ const publishTab = async (T, s) => {
 	const pkg = s.package || {};
 	const yt = pkg.youtube || {};
 	const ig = pkg.instagram || {};
-	const acc = await api('/api/accounts');
+	// this video's brand decides which YouTube / Instagram account it goes to
+	const all = await api('/api/accounts');
+	const acc = {youtube: {}, instagram: {}, ...(all.brands.find((b) => b.id === (s.channel || 'main')) || {}), dryRun: all.dryRun};
 	const active = s.posts.filter((p) => !['failed', 'cancelled'].includes(p.status));
 	T.innerHTML = `
 		${s.posts.length ? `<div class="card" style="margin-bottom:14px">${s.posts.map((p) => postRow(p)).join('')}</div>` : ''}
 		${!s.video ? '<div class="alert warn">Render the video before scheduling it.</div>' : ''}
 		<form id="pub" class="card pad stack">
-			<div class="section-title"><h2>${icon('send')} Approve & schedule</h2>${acc.dryRun ? '<span class="pill draft">dry run</span>' : ''}</div>
+			<div class="section-title"><h2>Approve and schedule</h2>${acc.dryRun ? '<span class="pill draft">dry run</span>' : ''}</div>
 			<div class="two-col">
 				<div class="stack">
-					<label class="check-row"><input type="checkbox" name="youtube" ${active.some((p) => p.platform === 'youtube') ? 'disabled' : 'checked'}> ${platformIcon('youtube')} YouTube Shorts ${acc.youtube.connected ? `<span class="small muted">· ${esc(acc.youtube.channel?.title || '')}</span>` : '<span class="small warn-text">· not connected</span>'}</label>
+					<label class="check-row"><input type="checkbox" name="youtube" ${active.some((p) => p.platform === 'youtube') ? 'disabled' : acc.youtube.connected || all.dryRun ? 'checked' : ''}> ${platformIcon('youtube')} YouTube Shorts ${acc.youtube.connected ? `<span class="small muted">· ${esc(acc.youtube.channel?.title || '')}</span>` : '<span class="small warn-text">· not connected</span>'}</label>
 					<label class="field"><span>Title <small>(search phrase, ≤ 60 chars ideal)</small></span><input class="input" name="yt_title" maxlength="100" value="${esc(yt.title || s.title)}"></label>
 					<label class="field"><span>Description</span><textarea class="input" name="yt_description" rows="4">${esc(yt.description || '')}</textarea></label>
 					<label class="field"><span>First comment</span><input class="input" name="yt_firstComment" value="${esc(yt.firstComment || '')}"></label>
 				</div>
 				<div class="stack">
-					<label class="check-row"><input type="checkbox" name="instagram" ${active.some((p) => p.platform === 'instagram') ? 'disabled' : 'checked'}> ${platformIcon('instagram')} Instagram Reels ${acc.instagram.connected ? `<span class="small muted">· @${esc(acc.instagram.username || '')}</span>` : '<span class="small warn-text">· not connected</span>'}</label>
+					<label class="check-row"><input type="checkbox" name="instagram" ${active.some((p) => p.platform === 'instagram') ? 'disabled' : acc.instagram.connected || all.dryRun ? 'checked' : ''}> ${platformIcon('instagram')} Instagram Reels ${acc.instagram.connected ? `<span class="small muted">· @${esc(acc.instagram.username || '')}</span>` : '<span class="small warn-text">· not connected</span>'}</label>
 					<label class="field"><span>Caption <small>(line 1 = search phrase)</small></span><textarea class="input" name="ig_caption" rows="5">${esc(ig.caption || '')}</textarea></label>
 					<label class="field"><span>Trial reel <small>(shown to non-followers first)</small></span>
 						<select class="input" name="ig_trial"><option value="">Off — post to everyone</option><option value="MANUAL" ${ig.trial === 'MANUAL' ? 'selected' : ''}>Trial, I share it manually</option><option value="SS_PERFORMANCE" ${ig.trial === 'SS_PERFORMANCE' ? 'selected' : ''}>Trial, auto-share if it performs</option></select></label>
@@ -329,7 +331,7 @@ const changesTab = (T, s, busy) => {
 			<form id="revise" class="stack">
 				<textarea class="input" name="feedback" placeholder="e.g. Make the hook faster, use the 3rd hook from the batch, switch to the night theme, and add a phone ringing in scene 2." ${busy ? 'disabled' : ''}></textarea>
 				<div class="chips">${['Use hook #2 from the batch', 'Add a re-hook at 5–8 s', 'Make the ending loop back to the hook', 'More camera punch-ins on key words', 'Make the character more expressive'].map((c) => `<button type="button" class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-				<div class="row end"><button class="btn primary" ${busy ? 'disabled' : ''}>${icon('sparkle')} Apply changes</button></div>
+				<div class="row end"><button class="btn primary" ${busy ? 'disabled' : ''}>Apply changes</button></div>
 			</form>
 		</div>
 		${s.jobs.length ? `<div class="card" style="margin-top:14px"><div class="jobs">${s.jobs.map(jobRow).join('')}</div></div>` : ''}`;
@@ -394,7 +396,7 @@ export const create = async (_, query) => {
 					<label class="field"><span>Main character <small>(optional)</small></span><input class="input" name="character" maxlength="30" placeholder="e.g. Ravi"></label>
 				</div>
 				<input type="hidden" name="ideaId" value="${esc(pre.ideaId)}"><input type="hidden" name="title" value="${esc(pre.title)}">
-				<div class="row end"><span class="small muted">Takes about 5–15 minutes. You can leave this page.</span><button class="btn primary lg" id="go">${icon('sparkle')} Generate video</button></div>
+				<div class="row end"><span class="small muted">Takes 5–15 minutes, you can leave this page</span><button class="btn primary lg" id="go">${icon('sparkle')} Generate video</button></div>
 			</form>
 			<aside class="card pad side-note">
 				<h3>What happens</h3>

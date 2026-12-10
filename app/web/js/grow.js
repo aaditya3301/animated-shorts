@@ -15,9 +15,9 @@ export const ideasView = async (_, query) => {
 	v.innerHTML = `
 		<div class="page-head">
 			<div><h1>Ideas</h1><p>Research your audience, then let Sonnet fill the inbox with scored, hook-tested ideas.</p></div>
-			<div class="row">${state.brand ? '' : channelSelect(channels, ch.id)}<button class="btn" id="research">${icon('users')} ${research.markdown ? 'Refresh' : 'Run'} audience research</button><button class="btn primary" id="gen">${icon('sparkle')} Generate 12 ideas</button></div>
+			<div class="row">${state.brand ? '' : channelSelect(channels, ch.id)}<button class="btn" id="research">${icon('users')} ${research.markdown ? 'Refresh' : 'Run'} audience research</button><button class="btn primary" id="gen">Generate 12 ideas</button></div>
 		</div>
-		${research.markdown ? `<details class="card pad" style="margin-bottom:16px"><summary><b>Audience research</b> <span class="small muted">· the 8 lists + scored problems Claude uses for every script</span></summary><pre class="md">${esc(research.markdown)}</pre></details>` : '<div class="alert info" style="margin-bottom:16px">Tip: run audience research once per channel — scripts built on real audience problems and phrases perform far better than generic ones.</div>'}
+		${research.markdown ? `<details class="card pad" style="margin-bottom:16px"><summary><b>Audience research</b> <span class="small muted">· the 8 lists + scored problems Claude uses for every script</span></summary><pre class="md">${esc(research.markdown)}</pre></details>` : '<div class="alert info" style="margin-bottom:16px">Run audience research once per brand. Scripts built on real audience problems and phrases do far better than generic ones.</div>'}
 		<div class="section-title"><h2>Inbox (${inbox.length})</h2></div>
 		<div class="idea-grid">
 			${
@@ -30,7 +30,7 @@ export const ideasView = async (_, query) => {
 				<p class="small muted">${esc(i.hookFormula || '')}${i.hookText ? ` · on screen: <b>${esc(i.hookText)}</b>` : ''}</p>
 				<p class="small">${esc(i.idea)}</p>
 				<div class="scores">${bar('CTR', i.scores?.ctr)}${bar('Ret', i.scores?.retention)}${bar('Payoff', i.scores?.payoff)}${bar('Wow', i.scores?.wow)}</div>
-				<div class="row end"><button class="btn small-btn" data-archive="${i.id}">${icon('x')} Archive</button><a class="btn small-btn primary" href="#/create?idea=${encodeURIComponent(`${i.title}. ${i.idea} Suggested hook: "${i.hook}" (${i.hookFormula}).`)}&format=${encodeURIComponent(i.format)}&ideaId=${i.id}&title=${encodeURIComponent(i.title)}&channel=${ch.id}">${icon('film')} Make video</a></div>
+				<div class="row end"><button class="btn small-btn" data-archive="${i.id}">${icon('x')} Archive</button><a class="btn small-btn" href="#/create?idea=${encodeURIComponent(`${i.title}. ${i.idea} Suggested hook: "${i.hook}" (${i.hookFormula}).`)}&format=${encodeURIComponent(i.format)}&ideaId=${i.id}&title=${encodeURIComponent(i.title)}&channel=${ch.id}">${icon('film')} Make video</a></div>
 			</div>`,
 					)
 					.join('') || '<p class="muted">Empty. Generate some ideas.</p>'
@@ -56,13 +56,13 @@ export const discoverView = async (_, query) => {
 			<form class="card pad stack" id="search">
 				<h2>${icon('search')} Find outliers</h2>
 				<label class="field"><span>Hashtags / keywords</span><input class="input" name="query" placeholder="studytips productivity lifehacks" required></label>
-				<div class="row end"><span class="small muted">Reads public YouTube Shorts via yt-dlp · 1–3 min</span><button class="btn primary">${icon('search')} Search</button></div>
+				<div class="row end"><span class="small muted">Reads public Shorts with yt-dlp, 1–3 min</span><button class="btn primary">${icon('search')} Search</button></div>
 				${past.length ? `<div class="small muted">Past searches: ${past.slice(0, 8).map((p) => `<a href="#/discover?d=${p.id}">${esc(p.query)}</a> (${p.outliers}/${p.count})`).join(' · ')}</div>` : ''}
 			</form>
 			<form class="card pad stack" id="ref">
 				<h2>${icon('link')} Break down a Short</h2>
 				<label class="field"><span>YouTube Shorts link</span><input class="input" name="url" placeholder="https://www.youtube.com/shorts/…" required></label>
-				<div class="row end"><span class="small muted">Download → transcript → Sonnet breakdown</span><button class="btn primary">${icon('wand')} Break down</button></div>
+				<div class="row end"><span class="small muted">Download, transcript, then a Sonnet breakdown</span><button class="btn">${icon('wand')} Break down</button></div>
 			</form>
 		</div>
 		${
@@ -98,7 +98,7 @@ export const discoverView = async (_, query) => {
 						? `<p class="hookline">“${esc(b.hookLine)}”</p><p class="small"><b>${esc(b.hookFormula)}</b> · ${esc(b.format)} · ${b.wordsPerSecond ?? '?'} w/s${b.rehookAt ? ` · re-hook ${b.rehookAt}s` : ''}</p>
 					<p class="small"><b>Mechanic:</b> ${esc(b.mechanic)}</p>
 					<details><summary class="small">Why it worked · beats · ideas</summary><ul class="small">${(b.whyItWorked || []).map((w) => `<li>${esc(w)}</li>`).join('')}</ul><ol class="small">${(b.beats || []).map((x) => `<li>${esc(x.t)}s — ${esc(x.what)}</li>`).join('')}</ol><p class="small"><b>Ideas for us:</b></p><ul class="small">${(b.adaptIdeas || []).map((x) => `<li><a href="#/create?idea=${encodeURIComponent(x)}&reference=${r.id}&format=${encodeURIComponent(b.format || '')}">${esc(x)}</a></li>`).join('')}</ul></details>
-					<div class="row end"><button class="btn small-btn" data-ideas="${r.id}">${icon('bulb')} Ideas from this</button><a class="btn small-btn primary" href="#/create?reference=${r.id}&format=${encodeURIComponent(b.format || '')}">${icon('film')} Make one like this</a></div>`
+					<div class="row end"><button class="btn small-btn" data-ideas="${r.id}">${icon('bulb')} Ideas from this</button><a class="btn small-btn" href="#/create?reference=${r.id}&format=${encodeURIComponent(b.format || '')}">${icon('film')} Make one like this</a></div>`
 						: '<p class="small muted">Breakdown pending or failed.</p>'
 				}
 			</div>`;
@@ -129,7 +129,7 @@ export const publishView = async () => {
 		<div class="page-head"><div><h1>Publish</h1><p>Approve, schedule and track posts. YouTube posts are uploaded right away and released by YouTube at the slot time; Instagram posts go out at the slot time while this app is running.</p></div></div>
 		${!ba.youtube?.connected || !ba.instagram?.connected ? `<div class="alert warn" style="margin-bottom:14px">${icon('key')} ${!ba.youtube?.connected && !ba.instagram?.connected ? 'YouTube and Instagram are' : !ba.youtube?.connected ? 'YouTube is' : 'Instagram is'} not connected for this brand. Connect on its <a href="#/brand/${encodeURIComponent(ba.id || 'main')}">Dashboard</a>.${acc.dryRun ? ' (Dry-run is on, so you can test the flow now.)' : ''}</div>` : ''}
 		<div class="section-title"><h2>Waiting for approval (${waiting.length})</h2></div>
-		<div class="card" style="margin-bottom:18px">${waiting.map((s) => `<a class="post-row" href="#/story/${s.slug}?tab=publish"><img class="mini" src="${s.poster || '/favicon.svg'}" alt=""><div><div class="t">${esc(s.title)}</div><div class="sub">rendered ${fmtAgo(s.video?.renderedAt)}</div></div><span></span><span class="btn small-btn primary">Review & schedule</span></a>`).join('') || '<p class="muted" style="padding:16px">Nothing waiting.</p>'}</div>
+		<div class="card" style="margin-bottom:18px">${waiting.map((s) => `<a class="post-row" href="#/story/${s.slug}?tab=publish"><img class="mini" src="${s.poster || '/favicon.svg'}" alt=""><div><div class="t">${esc(s.title)}</div><div class="sub">rendered ${fmtAgo(s.video?.renderedAt)}</div></div><span></span><span class="btn small-btn">Review and schedule</span></a>`).join('') || '<p class="muted" style="padding:16px">Nothing waiting.</p>'}</div>
 		<div class="section-title"><h2>${icon('calendar')} Upcoming</h2></div>
 		${Object.entries(byDay).map(([day, ps]) => `<div class="day"><div class="day-h">${esc(fmtWhen(ps[0].scheduledAt).split(' ').slice(0, -1).join(' ') || day)}</div><div class="card">${ps.map(postRow).join('')}</div></div>`).join('') || '<div class="card"><p class="muted" style="padding:16px">No upcoming posts.</p></div>'}
 		<div class="section-title" style="margin-top:20px"><h2>History</h2></div>

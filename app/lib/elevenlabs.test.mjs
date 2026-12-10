@@ -83,7 +83,7 @@ describe('elevenlabs', () => {
 		const liam = list.find((v) => v.voiceId === 'premade1');
 		assert.equal(liam.engine, 'elevenlabs');
 		assert.equal(liam.lang, 'en');
-		assert.match(liam.label, /^★ Liam — Energetic, Social Media Creator \(American male\) · ElevenLabs$/);
+		assert.match(liam.label, /^Liam — Energetic, Social Media Creator \(American male\) · ElevenLabs$/);
 		assert.equal(list.find((v) => v.voiceId === 'hindi1').lang, 'hi');
 		assert.equal(engineFor(liam.id), 'elevenlabs');
 		assert.equal(engineFor('hi-IN-SwaraNeural'), 'edge');
