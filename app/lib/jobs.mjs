@@ -13,7 +13,7 @@ import {channelBrief, engineFor, getChannel, getResearch, researchFile} from './
 import {discover, fetchReference} from './discover.mjs';
 import {collection, dataFile, readJson, writeJson} from './store.mjs';
 
-const JOBS_DIR = path.join(ROOT, 'data', 'jobs');
+const JOBS_DIR = dataFile('jobs'); // follows SHORTS_DATA_DIR in tests
 const MAX_LOG = 3000;
 export const ideas = collection('ideas');
 

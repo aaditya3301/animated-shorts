@@ -2,9 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {ROOT} from '../../scripts/config.mjs';
+import {DATA} from './store.mjs';
 
 export const STORIES_DIR = process.env.SHORTS_STORIES_DIR || path.join(ROOT, 'src', 'stories'); // the env override is for tests
-const META_DIR = path.join(ROOT, 'data', 'stories');
+const META_DIR = path.join(DATA, 'stories'); // follows SHORTS_DATA_DIR in tests
 const OUT = path.join(ROOT, 'out');
 
 const readJson = (f, fallback = null) => {

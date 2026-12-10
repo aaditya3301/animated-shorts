@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {after, beforeEach, describe, test} from 'node:test';
 
+const REAL_DATA = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..', 'data');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'pick-test-'));
 process.env.SHORTS_DATA_DIR = path.join(SANDBOX, 'data');
 process.env.SHORTS_STORIES_DIR = path.join(SANDBOX, 'stories');
@@ -44,6 +45,7 @@ beforeEach(() => {
 	steps.research = async () => assert.fail('research must not run while the inbox has ideas');
 });
 after(() => {
+	for (const s of ['alpha-thing', 'beta-thing', 'fresh-best', 'fresh-second', 'new-one']) assert.ok(!fs.existsSync(path.join(REAL_DATA, 'stories', `${s}.json`)), `test meta leaked into the real data folder: ${s}`);
 	steps.ideas = realIdeas;
 	steps.research = realResearch;
 	fs.rmSync(SANDBOX, {recursive: true, force: true});
