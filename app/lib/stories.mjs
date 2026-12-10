@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {ROOT} from '../../scripts/config.mjs';
 
-export const STORIES_DIR = path.join(ROOT, 'src', 'stories');
+export const STORIES_DIR = process.env.SHORTS_STORIES_DIR || path.join(ROOT, 'src', 'stories'); // the env override is for tests
 const META_DIR = path.join(ROOT, 'data', 'stories');
 const OUT = path.join(ROOT, 'out');
 

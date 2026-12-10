@@ -2,13 +2,9 @@
 import {dataFile, readJson, writeJson} from './store.mjs';
 import {getChannel, listChannels} from './channels.mjs';
 import {posts, readPackage} from './publish.mjs';
-import {enqueue, ideas} from './jobs.mjs';
-import {slugify} from './stories.mjs';
+import {enqueue} from './jobs.mjs';
 import {hmIn, ymdIn} from './schedule.mjs';
 import * as ig from './platforms/instagram.mjs';
-import fs from 'node:fs';
-import path from 'node:path';
-import {ROOT} from '../../scripts/config.mjs';
 
 // ------------------------------------------------------------------ comment keyword → DM
 
@@ -75,22 +71,8 @@ export const autopilotTick = () => {
 		if (hmIn(Date.now(), tz) < c.autopilot.at) continue;
 		state[c.id] = today;
 		writeJson(AP_STATE, state);
-		const inbox = ideas
-			.all()
-			.filter((i) => i.channel === c.id && i.status === 'inbox')
-			.sort((a, b) => (b.score || 0) - (a.score || 0));
-		if (inbox.length < c.autopilot.count) enqueue({type: 'ideas', title: `Ideas for ${c.name}`, input: {channel: c.id, count: 12}});
-		for (const idea of inbox.slice(0, c.autopilot.count)) {
-			const slug = slugify(idea.title || idea.idea);
-			fs.mkdirSync(path.join(ROOT, 'src', 'stories', slug), {recursive: true});
-			ideas.update(idea.id, {status: 'used', slug});
-			enqueue({
-				type: 'create',
-				slug,
-				title: idea.title,
-				input: {channel: c.id, idea: `${idea.title}. ${idea.idea} Suggested hook: "${idea.hook}" (${idea.hookFormula}).`, format: idea.format, lang: c.language, seconds: 45, autopilot: true, ideaId: idea.id},
-			});
-		}
+		// each job picks the best idea itself and makes new ideas only if the inbox is empty
+		for (let n = 0; n < c.autopilot.count; n++) enqueue({type: 'auto', title: `Next video · ${c.name}`, input: {channel: c.id, autopilot: true}});
 	}
 };
 

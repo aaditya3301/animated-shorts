@@ -213,6 +213,8 @@ const dashboard = async () => {
 	if (allPosts.some((p) => p.status === 'failed')) alerts.push(`${allPosts.filter((p) => p.status === 'failed').length} post(s) failed — see Publish.`);
 	if (acc.dryRun) alerts.push('Dry-run mode is on: nothing is really posted (Settings → Publishing).');
 	return {
+		channels: listChannels().map((c) => ({id: c.id, name: c.name, inbox: ideas.all().filter((i) => i.channel === c.id && i.status === 'inbox').length})),
+		queued: activeJobs().filter((j) => j.type === 'auto').length,
 		counts: {videos: stories.length, rendered: stories.filter((s) => s.status === 'rendered').length, ideas: ideas.all().filter((i) => i.status === 'inbox').length, published: published.length},
 		needsApproval: needsApproval.slice(0, 8),
 		upcoming,
@@ -310,6 +312,15 @@ route('DELETE', '/api/stories/([a-z0-9-]+)/record/([A-Za-z][A-Za-z0-9-]*)', (_, 
 route('POST', '/api/studio', () => {
 	startStudio();
 	return {url: 'http://localhost:3000'};
+});
+
+// one-click generation from Home: each job takes the best idea in the inbox (new ideas only when it is empty)
+route('POST', '/api/generate', (body) => {
+	const channel = getChannel(body.channel || 'main');
+	const count = Math.min(6, Math.max(1, Math.floor(Number(body.count) || 1)));
+	const waiting = activeJobs().filter((j) => j.type === 'auto').length;
+	if (waiting + count > 10) throw bad(`${waiting} videos are already being made or queued. Wait for some to finish.`);
+	return Array.from({length: count}, () => enqueue({type: 'auto', title: `Next video · ${channel.name}`, input: {channel: channel.id}}));
 });
 
 // create

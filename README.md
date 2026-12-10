@@ -52,13 +52,19 @@ npm start          # first run: Python venv, voice model (~350 MB), sounds → o
 
 To test the whole flow, posting included, without touching your accounts, run `npm run start:dry`.
 
+## Daily flow
+
+1. **Home → Generate** (channel and how many). Each video takes the best idea in the inbox; new ideas are made automatically only when it runs out.
+2. **Library**: watch each video, ask for changes if needed.
+3. **Publish tab → Approve & schedule**. YouTube is uploaded at once and goes public at its slot even if your PC is off.
+
 ## The app
 
 <img src="docs/assets/app-library.jpg" width="860" alt="Library" />
 
 | Page | Purpose |
 |---|---|
-| **Home** | Videos waiting for approval, upcoming posts, running jobs, last-7-day views and alerts |
+| **Home** | **Generate**: choose a channel and how many videos, click once. Also videos waiting for approval, upcoming posts, running jobs, last-7-day views and alerts |
 | **New video** | Choose idea, channel, format (8 formulas), language, voice with preview, length and an optional reference |
 | **Library → video** | Play and download. Tabs: **Overview** (look, QA, script lint, usage), **Script & voice** (hook batch, record each line yourself), **Publish** (titles, captions, trial reel, schedule), **Ask for changes** |
 | **Ideas** | Audience research and a scored idea inbox, with one-click "Make video" |

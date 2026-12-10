@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {ROOT} from '../../scripts/config.mjs';
 
-export const DATA = path.join(ROOT, 'data');
+export const DATA = process.env.SHORTS_DATA_DIR || path.join(ROOT, 'data'); // the env override is for tests
 
 export const readJson = (file, fallback = null) => {
 	try {

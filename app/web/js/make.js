@@ -1,17 +1,31 @@
-import {$, $$, JOB_LABEL, LANG, action, api, confirmDialog, del, esc, fmtAgo, fmtDur, fmtElapsed, fmtNum, fmtTokens, fmtWhen, icon, on, platformIcon, post, put, state, statusPill, toast, totalIn, view} from './core.js';
+import {$, $$, JOB_LABEL, LANG, action, clearHandlers, api, confirmDialog, del, esc, fmtAgo, fmtDur, fmtElapsed, fmtNum, fmtTokens, fmtWhen, icon, on, platformIcon, post, put, state, statusPill, toast, totalIn, view} from './core.js';
 
 // ------------------------------------------------------------------ home
 export const home = async () => {
+	clearHandlers(); // home() re-renders itself when a job finishes; don't stack handlers
 	const d = await api('/api/dashboard');
 	const v = view();
 	const acc = d.accounts;
 	const accBadge = (ok, label) => `<span class="pill ${ok ? 'done' : 'draft'}">${ok ? icon('check') : ''}${label}</span>`;
 	v.innerHTML = `
 		<div class="page-head">
-			<div><h1>Home</h1><p>What needs you today.</p></div>
-			<div class="row"><a class="btn" href="#/ideas">${icon('bulb')} Ideas</a><a class="btn primary" href="#/create">${icon('plus')} New video</a></div>
+			<div><h1>Home</h1><p>Generate videos, then review and schedule them.</p></div>
+			<div class="row"><a class="btn" href="#/ideas">${icon('bulb')} Ideas</a><a class="btn" href="#/create">${icon('plus')} Custom video</a></div>
 		</div>
 		${d.alerts.map((a) => `<div class="alert warn" style="margin-bottom:10px">${icon('alert')} ${esc(a)}</div>`).join('')}
+		${
+			d.channels?.length
+				? `<div class="card pad generate">
+			<div class="gen-row">
+				<label class="field"><span>Channel</span><select class="input" id="genChannel">${d.channels.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>
+				<div class="field"><span>How many videos</span><div class="stepper"><button type="button" class="btn icon" id="genMinus" aria-label="Fewer">−</button><b id="genN">1</b><button type="button" class="btn icon" id="genPlus" aria-label="More">+</button></div></div>
+				<button class="btn primary lg" id="gen">${icon('film')} <span id="genLabel">Generate video</span></button>
+			</div>
+			<p class="small muted" id="genNote"></p>
+		</div>
+`
+				: '<div class="card pad generate"><b>The Generate button needs a restart.</b> <span class="muted">Close the app (Ctrl+C in its window) and run <code>npm start</code> again.</span></div>'
+		}
 		<div class="kv kpis">
 			<div><b>${d.counts.videos}</b><span>videos · ${d.counts.rendered} rendered</span></div>
 			<div><b>${d.counts.ideas}</b><span>ideas in inbox</span></div>
@@ -46,9 +60,34 @@ export const home = async () => {
 				<div class="section-title"><h2>${icon('key')} Accounts</h2><a class="small" href="#/accounts">Manage →</a></div>
 				<div class="row">${accBadge(acc.youtube.connected, acc.youtube.connected ? `YouTube · ${esc(acc.youtube.channel?.title || '')}` : 'YouTube not connected')} ${accBadge(acc.instagram.connected, acc.instagram.connected ? `Instagram · @${esc(acc.instagram.username || '')}` : 'Instagram not connected')}</div>
 				${acc.dryRun ? '<p class="small muted" style="margin-top:10px">Dry-run mode: posting is simulated.</p>' : ''}
-			</div>
-		</div>`;
-	on('job', () => {});
+			</div>`;
+	// Generate: each video takes the best idea in the inbox; new ideas are made only when it runs out.
+	if (d.channels?.length) bindGenerate(d);
+	on('job', (j) => ['done', 'failed', 'cancelled'].includes(j.status) && home());
+};
+
+const bindGenerate = (d) => {
+	let n = 1;
+	const ch = () => d.channels.find((c) => c.id === $('#genChannel').value) || d.channels[0];
+	const refresh = () => {
+		$('#genN').textContent = n;
+		$('#genLabel').textContent = n === 1 ? 'Generate video' : `Generate ${n} videos`;
+		const left = ch().inbox;
+		const queued = d.queued ? ` ${d.queued} video${d.queued === 1 ? ' is' : 's are'} already being made or queued.` : '';
+		$('#genNote').innerHTML = `${left ? `<b>${left}</b> idea${left === 1 ? '' : 's'} ready for ${esc(ch().name)}.` : `No ideas left for ${esc(ch().name)}: new ones are made automatically first.`} Videos are made one after another (about 10–15 minutes each), so you can queue several and leave.${queued}`;
+	};
+	$('#genChannel').addEventListener('change', refresh);
+	$('#genMinus').addEventListener('click', () => ((n = Math.max(1, n - 1)), refresh()));
+	$('#genPlus').addEventListener('click', () => ((n = Math.min(6, n + 1)), refresh()));
+	$('#gen').addEventListener(
+		'click',
+		action(async () => {
+			const jobs = await post('/api/generate', {channel: $('#genChannel').value, count: n});
+			toast(`${jobs.length} video${jobs.length === 1 ? '' : 's'} queued. Check the Working now box, then review them in the Library.`);
+			await home();
+		}),
+	);
+	refresh();
 };
 
 // ------------------------------------------------------------------ library

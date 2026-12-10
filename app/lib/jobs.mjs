@@ -8,7 +8,7 @@ import path from 'node:path';
 import {ROOT, loadConfig, pythonBin} from '../../scripts/config.mjs';
 import {checkCues, lintStory} from '../../scripts/lint-script.mjs';
 import {runClaude} from './claude.mjs';
-import {STORIES_DIR, addUsage, writeMeta} from './stories.mjs';
+import {STORIES_DIR, addUsage, slugify, writeMeta} from './stories.mjs';
 import {channelBrief, engineFor, getChannel, getResearch, researchFile} from './channels.mjs';
 import {discover, fetchReference} from './discover.mjs';
 import {collection, dataFile, readJson, writeJson} from './store.mjs';
@@ -66,6 +66,7 @@ export const activeJobs = () => [...jobs.values()].filter((j) => j.status === 'r
 // ------------------------------------------------------------------ step library
 
 const STEP_LABELS = {
+	pick: 'Pick the next idea',
 	script: 'Write script + hooks',
 	lint: 'Check script',
 	voice: 'Record voice',
@@ -84,6 +85,8 @@ const STEP_LABELS = {
 };
 
 const PLANS = {
+	// one click on Home: take the best idea in the inbox (making new ideas only if it is empty), then the usual pipeline
+	auto: ['pick', 'script', 'lint', 'voice', 'animate', 'check', 'render'],
 	create: ['script', 'lint', 'voice', 'animate', 'check', 'render'],
 	revise: ['revise', 'lint', 'voice', 'check', 'render'],
 	render: ['voice', 'check', 'render'],
@@ -96,6 +99,9 @@ const PLANS = {
 };
 
 export const JOB_TYPES = Object.keys(PLANS);
+
+/** Test hook. Not part of the app API. */
+export const _steps = () => STEPS;
 
 const log = (j, line) => {
 	const stamped = `[${new Date().toLocaleTimeString('en-GB', {hour12: false})}] ${line}`;
@@ -164,6 +170,35 @@ const tmpFile = (j, name) => {
 };
 
 const STEPS = {
+	/** Picks the best unused idea for the channel. Only when the inbox is empty does it research (once) and make new ideas. */
+	pick: async (j) => {
+		const channel = getChannel(j.input.channel || 'main');
+		const inbox = () => ideas.all().filter((i) => i.channel === channel.id && i.status === 'inbox').sort((a, b) => (b.score || 0) - (a.score || 0));
+		if (!inbox().length) {
+			log(j, 'The idea inbox is empty, so new ideas are made first (this only happens when it runs out).');
+			j.input = {...j.input, channel: channel.id};
+			if (!getResearch(channel.id)) await STEPS.research(j);
+			await STEPS.ideas(j);
+		}
+		const idea = inbox()[0];
+		if (!idea) throw new Error('No ideas are available for this channel.');
+		const slug = slugify(idea.title || idea.idea);
+		fs.mkdirSync(path.join(STORIES_DIR, slug), {recursive: true});
+		ideas.update(idea.id, {status: 'used', slug});
+		j.slug = slug;
+		j.title = (idea.title || slug).slice(0, 70);
+		j.input = {
+			...j.input,
+			idea: `${idea.title}. ${idea.idea} Suggested hook: "${idea.hook}" (${idea.hookFormula}).`,
+			format: idea.format || 'story',
+			lang: j.input.lang || channel.language,
+			voice: j.input.voice || null,
+			seconds: j.input.seconds || 45,
+			ideaId: idea.id,
+		};
+		writeMeta(slug, {idea: j.input.idea, createdAt: j.createdAt, input: j.input, channel: channel.id});
+		log(j, `Picked "${idea.title}" (score ${idea.score}). ${inbox().length} idea(s) left in the inbox.`);
+	},
 	script: async (j) => {
 		const cfg = loadConfig();
 		const channel = getChannel(j.input.channel || 'main');

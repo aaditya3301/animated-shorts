@@ -151,7 +151,7 @@ const STATUS = {
 };
 const STATUS_CLASS = {scheduled: 'queued', uploading: 'running', publishing: 'running', published: 'done', 'queued-on-platform': 'queued', inbox: 'queued', used: 'done', archived: 'draft', winner: 'done', flop: 'failed', ok: 'ready', 'too-early': 'draft', 'no-data': 'draft'};
 export const statusPill = (s) => `<span class="pill ${STATUS_CLASS[s] || s}">${['running', 'uploading', 'publishing'].includes(s) ? '<span class="spinner"></span>' : ''}${STATUS[s] || esc(s)}</span>`;
-export const JOB_LABEL = {create: 'New video', revise: 'Revision', render: 'Render', revoice: 'Re-voice', stills: 'Preview', research: 'Research', ideas: 'Ideas', discover: 'Discover', breakdown: 'Breakdown'};
+export const JOB_LABEL = {auto: 'New video', create: 'New video', revise: 'Revision', render: 'Render', revoice: 'Re-voice', stills: 'Preview', research: 'Research', ideas: 'Ideas', discover: 'Discover', breakdown: 'Breakdown'};
 export const platformIcon = (p) => `<span class="plat ${p}">${icon(p === 'youtube' ? 'youtube' : 'instagram')}</span>`;
 
 // ------------------------------------------------------------------ live events (scoped to the current view)

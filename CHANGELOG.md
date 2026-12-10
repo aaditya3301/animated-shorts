@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **One-click Generate on Home.** Pick a channel and how many videos (1–6) and click Generate. Each video takes the best-scored idea in the inbox. New ideas (and audience research, once) are made automatically, but only when the inbox is empty. Videos are made one after another, so you can queue several and leave; YouTube posts you approve are uploaded straight away and go public at their slot with the PC off. Autopilot now uses the same step.
 - Fix: the first comment on a scheduled YouTube video failed with HTTP 403, because the video is private until its publish time and YouTube refuses comments on private videos. The comment now waits until the video is public (checked every minute), retries on failure, and gives up with a clear log line after 5 failures or 2 hours.
 - `npm run brand`: renders a channel profile picture (800×800, bulb with a "+1" badge, readable at 48 px) and a banner (2048×1152, name and tagline inside the safe area, two cast members pointing at the title) in the app's own style. Output goes to `out/brand/<name>/`, with a preview that shows the round crop and the safe area.
 - A privacy policy (`PRIVACY.md`) for the Google OAuth consent screen.
