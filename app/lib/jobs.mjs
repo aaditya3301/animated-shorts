@@ -9,7 +9,7 @@ import {ROOT, loadConfig, pythonBin} from '../../scripts/config.mjs';
 import {checkCues, lintStory} from '../../scripts/lint-script.mjs';
 import {runClaude} from './claude.mjs';
 import {STORIES_DIR, addUsage, writeMeta} from './stories.mjs';
-import {channelBrief, getChannel, getResearch, researchFile} from './channels.mjs';
+import {channelBrief, engineFor, getChannel, getResearch, researchFile} from './channels.mjs';
 import {discover, fetchReference} from './discover.mjs';
 import {collection, dataFile, readJson, writeJson} from './store.mjs';
 
@@ -168,8 +168,11 @@ const STEPS = {
 		const cfg = loadConfig();
 		const channel = getChannel(j.input.channel || 'main');
 		const lang = j.input.lang === 'hi' ? 'hi' : channel.language === 'hi' && !j.input.lang ? 'hi' : 'en';
-		const base = lang === 'hi' ? cfg.voice.hi : channel.voice?.name && channel.language === 'en' ? channel.voice : cfg.voice.en;
-		const voice = {...base, ...(j.input.voice ? {name: j.input.voice, engine: /Neural$/.test(j.input.voice) ? 'edge' : 'kokoro'} : {})};
+		const base = channel.voice?.name && channel.language === lang ? channel.voice : cfg.voice[lang];
+		const voice = {...base, ...(j.input.voice ? {name: j.input.voice} : {})};
+		voice.engine = engineFor(voice.name);
+		if (voice.engine === 'elevenlabs') voice.model ||= cfg.voice.elevenlabs?.model || 'eleven_multilingual_v2';
+		else delete voice.model;
 		const research = fs.existsSync(researchFile(channel.id)) ? rel(researchFile(channel.id)) : null;
 		const reference = j.input.reference && fs.existsSync(dataFile('references', j.input.reference, 'breakdown.json')) ? rel(dataFile('references', j.input.reference, 'breakdown.json')) : null;
 		await claudeStep(j, 'script', {...j.input, slug: j.slug, voice, lang, channel, channelBrief: channelBrief(channel), research, reference});

@@ -1,6 +1,6 @@
 {
   "name": "animated-shorts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,7 +16,7 @@
     "start:dry": "node app/boot.mjs --dry-run",
     "lint": "node scripts/lint-script.mjs",
     "qa": "node scripts/qa.mjs",
-    "test": "node --test app/lib/platforms/youtube.test.mjs app/lib/platforms/instagram.test.mjs"
+    "test": "node --test app/lib/platforms/youtube.test.mjs app/lib/platforms/instagram.test.mjs app/lib/elevenlabs.test.mjs"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.549",

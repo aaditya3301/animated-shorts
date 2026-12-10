@@ -14,6 +14,12 @@
       "engine": "edge",
       "name": "hi-IN-SwaraNeural",
       "speed": 1.0
+    },
+    "elevenlabs": {
+      "model": "eleven_multilingual_v2",
+      "stability": 0.45,
+      "similarity": 0.8,
+      "style": 0
     }
   },
   "whisper": {

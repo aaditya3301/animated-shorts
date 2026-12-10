@@ -121,6 +121,8 @@ export const fmtNum = (n) => (n == null ? '–' : n >= 1e6 ? `${(n / 1e6).toFixe
 export const fmtTokens = fmtNum;
 export const totalIn = (u) => (u ? (u.input || 0) + (u.cacheRead || 0) + (u.cacheWrite || 0) : 0);
 
+/** Same rule as app/lib/channels.mjs engineFor. */
+export const voiceEngine = (id) => (String(id || '').startsWith('el:') ? 'elevenlabs' : /Neural$/.test(String(id || '')) ? 'edge' : 'kokoro');
 export const LANG = {'en-us': 'English', 'en-gb': 'English (UK)', hi: 'Hindi', en: 'English'};
 const STATUS = {
 	rendered: 'Rendered',

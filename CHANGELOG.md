@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 "Studio voice" (2026-12-10)
+
+- **ElevenLabs voices** (optional). Connect an API key on the Accounts page; it is stored with DPAPI like the platform tokens. Your ElevenLabs voices (premade, added and cloned) appear first in every voice picker.
+- The voice step uses ElevenLabs' `with-timestamps` endpoint, so caption timing comes straight from the speech, with no whisper pass. It also passes neighbouring lines for natural flow between scenes.
+- Models: Multilingual v2 (default: steady narrator, native speed control), Eleven v4, Flash v2.5 and v4 Turbo. Models without speed control are time-stretched with ffmpeg.
+- Credit safety: a preflight check stops before spending if the month's balance can't cover the narration. Scenes are cached, so only changed lines are billed.
+- Credit meter on the Accounts page (used, limit, reset date, about how many Shorts are left).
+- Settings: ElevenLabs model, stability and style. Channels can now use the default voice from Settings.
+- Video Overview tab: change an existing video's voice (with a preview), then re-render.
+- Free preview clips for ElevenLabs voices (no credits used).
+
 ## 0.2.0 "Growth Studio" (2026-12-10)
 
 Built from a teardown of six viral "Claude makes my content" reels (`docs/analysis/reels-2026-12.md`). The plan is in `docs/plan/v0.2-growth-studio.md`.

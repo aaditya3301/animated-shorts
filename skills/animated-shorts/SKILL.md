@@ -5,7 +5,7 @@ description: Make code-animated faceless YouTube Shorts (9:16, 30-60 s) — a sh
 
 # Animated Shorts
 
-Every frame of these Shorts is drawn by React code in [Remotion](https://remotion.dev); there is no AI video generation. The voice runs locally (Kokoro for English, edge-tts for Hindi). Captions and animation are synced to the spoken words.
+Every frame of these Shorts is drawn by React code in [Remotion](https://remotion.dev); there is no AI video generation. The voice runs locally (Kokoro for English, edge-tts for Hindi), or through ElevenLabs when the user has connected a key. Captions and animation are synced to the spoken words.
 
 ## 0. Make sure you're in a workspace
 
@@ -89,5 +89,5 @@ When asked for a change, change the smallest thing. Visual-only edits don't need
 
 ## Languages
 
-- English: `"lang": "en-us"`, Kokoro voices such as `af_heart`, `af_bella`, `am_michael`, `am_fenrir`, `bm_george`.
+- English: `"lang": "en-us"`, Kokoro voices such as `af_heart`, `af_bella`, `am_michael`, `am_fenrir`, `bm_george`. With ElevenLabs connected: `{"engine": "elevenlabs", "name": "el:<voice_id>", "model": "eleven_multilingual_v2", "speed": 1.1}`. Keep whatever voice the app passes you; don't switch engines yourself.
 - Hindi / Hinglish: `"lang": "hi"` with `{"engine": "edge", "name": "hi-IN-SwaraNeural" | "hi-IN-MadhurNeural"}`. Write in Devanagari and keep English loan-words in Latin script. The Baloo 2 font renders both.

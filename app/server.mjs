@@ -9,7 +9,7 @@ import {checks} from '../scripts/system.mjs';
 import {lintStory} from '../scripts/lint-script.mjs';
 import {activeJobFor, activeJobs, cancel, enqueue, events, getJob, ideas, listJobs, loadJobs, usageTotals} from './lib/jobs.mjs';
 import {deleteStory, isSlug, listStories, readMeta, slugify, storyDetail, writeMeta} from './lib/stories.mjs';
-import {CAPTIONS, FORMATS, THEMES, deleteChannel, getChannel, getResearch, listChannels, saveChannel} from './lib/channels.mjs';
+import {CAPTIONS, FORMATS, THEMES, deleteChannel, engineFor, getChannel, getResearch, listChannels, saveChannel} from './lib/channels.mjs';
 import {getDiscovery, listDiscoveries} from './lib/discover.mjs';
 import {accounts, cancelPost, posts, pubEvents, publicFileFor, readPackage, reschedule, retryPost, schedule, setServerPort, startScheduler, tick} from './lib/publish.mjs';
 import {accountHealth, diagnose, getAnalytics, startAnalytics, syncAll} from './lib/analytics.mjs';
@@ -17,6 +17,7 @@ import {dmLog, pollComments, startAutomations} from './lib/automations.mjs';
 import {dataFile, readJson, writeJson} from './lib/store.mjs';
 import * as yt from './lib/platforms/youtube.mjs';
 import * as ig from './lib/platforms/instagram.mjs';
+import * as el from './lib/elevenlabs.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -49,11 +50,29 @@ const VOICES = {
 		{id: 'hm_omega', label: 'Omega — male (Hindi, offline)', engine: 'kokoro'},
 	],
 };
-const ALL_VOICES = [...VOICES.en, ...VOICES.hi];
+/** Built-in voices plus, when ElevenLabs is connected, the account's ElevenLabs voices (listed first). */
+const getVoices = async () => {
+	const cloud = await el.listVoices();
+	return {
+		en: [...cloud.filter((v) => v.lang !== 'hi'), ...VOICES.en],
+		hi: [...cloud.filter((v) => v.lang === 'hi'), ...VOICES.hi],
+		elevenlabs: {connected: !!el.apiKey(), models: el.MODELS, defaultModel: el.DEFAULT_MODEL},
+	};
+};
+const findVoice = async (id) => {
+	const v = await getVoices();
+	return [...v.en, ...v.hi].find((x) => x.id === id) || null;
+};
+const voiceLabel = (voice) => {
+	const id = voice?.name;
+	if (!id) return null;
+	const all = [...el.cachedVoices(), ...VOICES.en, ...VOICES.hi];
+	return all.find((x) => x.id === id)?.label.replace(/^★ /, '') || id;
+};
 
 // ------------------------------------------------------------------ helpers
 
-const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.wav': 'audio/wav', '.webm': 'audio/webm', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.ico': 'image/x-icon'};
+const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.webm': 'audio/webm', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.ico': 'image/x-icon'};
 const send = (res, code, body, type = 'application/json') => {
 	res.writeHead(code, {'content-type': type, 'cache-control': 'no-store'});
 	res.end(type === 'application/json' ? JSON.stringify(body) : body);
@@ -126,12 +145,18 @@ const startStudio = () => {
 
 const sampleName = (v) => v.replace(/[^A-Za-z0-9_.-]/g, '_');
 const sampleJobs = new Map();
-const voiceSample = (voice) => {
-	const v = ALL_VOICES.find((x) => x.id === voice);
-	if (!v) return Promise.reject(bad('unknown voice'));
+const voiceSample = async (voice) => {
+	const v = await findVoice(voice);
+	if (!v) throw bad('unknown voice');
+	if (v.engine === 'elevenlabs') {
+		// ElevenLabs' own preview clip: free, no credits used.
+		const file = path.join(ROOT, 'out', 'samples', `el_${v.voiceId}.mp3`);
+		if (!fs.existsSync(file)) await el.savePreview(v, file);
+		return fileUrl(file);
+	}
 	const file = path.join(ROOT, 'out', 'samples', `${sampleName(voice)}.wav`);
 	const url = fileUrl(file);
-	if (fs.existsSync(file)) return Promise.resolve(url);
+	if (fs.existsSync(file)) return url;
 	if (!sampleJobs.has(voice)) {
 		const lang = VOICES.hi.includes(v) ? 'hi' : 'en-us';
 		const p = new Promise((ok, no) => {
@@ -168,6 +193,7 @@ const fullStory = (slug) => {
 		qa: qa ? {...qa, sheetUrl: qa.sheet ? fileUrl(path.join(ROOT, qa.sheet)) : null, firstUrl: qa.first ? fileUrl(path.join(ROOT, qa.first)) : null} : null,
 		posts: posts.all().filter((p) => p.slug === slug),
 		recordings,
+		voiceLabel: voiceLabel(story.voice),
 	};
 };
 
@@ -246,10 +272,16 @@ route('PUT', '/api/stories/([a-z0-9-]+)/package', (body, [slug]) => {
 	writeJson(path.join(storyDir(slug), 'package.json'), pkg);
 	return pkg;
 });
-route('PUT', '/api/stories/([a-z0-9-]+)/style', (body, [slug]) => {
+route('PUT', '/api/stories/([a-z0-9-]+)/style', async (body, [slug]) => {
 	needSlug(slug);
 	const f = path.join(storyDir(slug), 'story.json');
 	const s = readJson(f, {});
+	if (body.voice && body.voice !== s.voice?.name && (await findVoice(String(body.voice)))) {
+		const voice = {...(s.voice || {}), name: String(body.voice), engine: engineFor(body.voice)};
+		if (voice.engine === 'elevenlabs') voice.model ||= loadConfig().voice.elevenlabs?.model || el.DEFAULT_MODEL;
+		else delete voice.model;
+		s.voice = voice;
+	}
 	if (body.theme && THEMES.includes(body.theme)) s.theme = body.theme;
 	if (body.captionStyle && CAPTIONS.includes(body.captionStyle)) s.captionStyle = body.captionStyle;
 	if (typeof body.hookText === 'string') s.hookText = body.hookText.slice(0, 60);
@@ -281,7 +313,7 @@ route('POST', '/api/studio', () => {
 });
 
 // create
-route('POST', '/api/videos', (body) => {
+route('POST', '/api/videos', async (body) => {
 	const idea = String(body.idea || '').trim();
 	if (idea.length < 8) throw bad('Describe the idea in a sentence or two.');
 	if (idea.length > 3000) throw bad('Keep the idea under 3000 characters.');
@@ -291,7 +323,7 @@ route('POST', '/api/videos', (body) => {
 		channel: channel.id,
 		format: FORMATS.includes(body.format) ? body.format : 'story',
 		lang: body.lang === 'hi' ? 'hi' : body.lang === 'en' ? 'en' : channel.language,
-		voice: ALL_VOICES.some((v) => v.id === body.voice) ? body.voice : null,
+		voice: body.voice && (await findVoice(String(body.voice))) ? String(body.voice) : null,
 		seconds: [30, 45, 60].includes(Number(body.seconds)) ? Number(body.seconds) : 45,
 		character: String(body.character || '').replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 30) || null,
 		reference: /^[A-Za-z0-9_-]{11}$/.test(body.reference || '') ? body.reference : null,
@@ -379,7 +411,9 @@ route('GET', '/api/dm-log', () => dmLog().slice(-200).reverse());
 route('POST', '/api/dm/poll', async () => ({sent: await pollComments()}));
 
 // accounts
-route('GET', '/api/accounts', () => accounts());
+route('GET', '/api/accounts', async () => ({...(await accounts()), elevenlabs: await el.status()}));
+route('POST', '/api/accounts/elevenlabs', (body) => el.connect(body.apiKey));
+route('POST', '/api/accounts/elevenlabs/disconnect', () => el.disconnect());
 route('POST', '/api/accounts/youtube/client', (body) => yt.setClient(body.json ?? body));
 route('GET', '/api/accounts/youtube/connect', () => ({url: yt.authUrl({redirectUri: REDIRECT}), redirectUri: REDIRECT}));
 route('POST', '/api/accounts/youtube/disconnect', () => yt.disconnect());
@@ -392,21 +426,35 @@ route('GET', '/api/jobs', () => listJobs());
 route('GET', '/api/jobs/([a-z0-9]+)', (_, [id]) => getJob(id) ?? Promise.reject(bad('job not found', 404)));
 route('POST', '/api/jobs/([a-z0-9]+)/cancel', (_, [id]) => ({ok: cancel(id)}));
 route('GET', '/api/system', () => ({checks: checks(), platform: process.platform}));
-route('GET', '/api/voices', () => VOICES);
+route('GET', '/api/voices', () => getVoices());
 route('POST', '/api/voices/sample', async (body) => ({url: await voiceSample(String(body.voice || ''))}));
 route('GET', '/api/usage', () => usageTotals());
 route('GET', '/api/settings', () => ({config: loadConfig(), local: loadLocalConfig()}));
-route('PUT', '/api/settings', (body) => {
+route('PUT', '/api/settings', async (body) => {
 	const patch = {};
 	const v = body.voice || {};
+	const voices = await getVoices();
 	const pick = (lang) => {
-		const found = VOICES[lang].find((o) => o.id === v[lang]?.name);
+		const found = voices[lang].find((o) => o.id === v[lang]?.name);
 		if (!found) return undefined;
 		return {engine: found.engine, name: found.id, speed: Math.min(1.4, Math.max(0.7, Number(v[lang]?.speed) || 1))};
 	};
 	const en = pick('en');
 	const hi = pick('hi');
 	if (en || hi) patch.voice = {...(en && {en}), ...(hi && {hi})};
+	const e = body.elevenlabs;
+	if (e && typeof e === 'object') {
+		const clamp = (x, d) => Math.min(1, Math.max(0, Number.isFinite(Number(x)) && x !== '' ? Number(x) : d));
+		patch.voice = {
+			...(patch.voice || {}),
+			elevenlabs: {
+				model: el.MODELS.some((m) => m.id === e.model) ? e.model : el.DEFAULT_MODEL,
+				stability: clamp(e.stability, 0.45),
+				similarity: clamp(e.similarity, 0.8),
+				style: clamp(e.style, 0),
+			},
+		};
+	}
 	if (body.lexicon && typeof body.lexicon === 'object') patch.voice = {...(patch.voice || {}), lexicon: Object.fromEntries(Object.entries(body.lexicon).slice(0, 200).map(([k, val]) => [String(k).slice(0, 40), String(val).slice(0, 60)]))};
 	if (body.whisper) patch.whisper = {bin: String(body.whisper.bin || '').slice(0, 400), model: String(body.whisper.model || '').slice(0, 400), multilingual: String(body.whisper.multilingual || '').slice(0, 400)};
 	if (body.render) patch.render = {concurrency: Math.max(0, Math.min(16, Number(body.render.concurrency) || 0)), crf: Math.max(12, Math.min(30, Number(body.render.crf) || 18))};

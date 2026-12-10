@@ -333,3 +333,5 @@ details summary { cursor: pointer; }
 @media (max-width: 980px) {
 	.two, .two-col { grid-template-columns: 1fr; }
 }
+.meter { height: 8px; border-radius: 8px; background: var(--border); overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--accent); }

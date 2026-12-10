@@ -7,6 +7,8 @@ const DIR = dataFile('channels');
 export const THEMES = ['paper', 'mint', 'night'];
 export const CAPTIONS = ['karaoke', 'story', 'highlight', 'keyword'];
 export const FORMATS = ['story', 'origin', 'life-hack', 'explainer', 'myth-vs-fact', 'list', 'experiment', 'build'];
+/** Voice ids: 'el:<id>' = ElevenLabs, '*Neural' = edge-tts, anything else = Kokoro. */
+export const engineFor = (id) => (String(id || '').startsWith('el:') ? 'elevenlabs' : /Neural$/.test(String(id || '')) ? 'edge' : 'kokoro');
 
 export const DEFAULT_CHANNEL = {
 	id: 'main',
@@ -21,7 +23,7 @@ export const DEFAULT_CHANNEL = {
 	theme: 'paper',
 	captionStyle: 'karaoke',
 	cast: ['ravi', 'meera'],
-	voice: {engine: 'kokoro', name: 'af_heart', speed: 1.05},
+	voice: {engine: '', name: '', speed: 1.05}, // empty name = the default voice from Settings
 	cta: {keyword: '', dmMessage: ''},
 	posting: {
 		slots: ['11:00', '19:00'],

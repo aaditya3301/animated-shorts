@@ -1,7 +1,7 @@
 """Voice step: story.json -> narration.wav + timeline.json.
 
 For every scene in src/stories/<slug>/story.json this script
-  1. speaks the narration (Kokoro on CPU for English, edge-tts for Hindi),
+  1. speaks the narration (Kokoro on CPU, edge-tts for Hindi, or ElevenLabs when connected),
   2. gets a start/end time for every word,
   3. joins the scenes into one narration track with a short gap between them,
   4. writes public/stories/<slug>/narration.wav and src/stories/<slug>/timeline.json.
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import difflib
 import hashlib
 import json
@@ -24,6 +25,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -152,6 +156,151 @@ def edge_say(text: str, voice: str, speed: float) -> tuple[np.ndarray, list[dict
     return samples, words
 
 
+# ---------------------------------------------------------------- ElevenLabs (optional, paid)
+
+EL_API = "https://api.elevenlabs.io"
+EL_NO_SPEED = {"eleven_v4", "eleven_v4_turbo", "eleven_v3", "eleven_v3_conversational"}  # time-stretched instead
+EL_STYLE = {"eleven_multilingual_v2"}  # models that accept style + speaker boost
+EL_HALF = {"eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_v4_turbo", "eleven_v3_conversational", "eleven_flash_v2", "eleven_turbo_v2"}
+_el_key: str | None = None
+
+
+def el_key() -> str:
+    """ELEVENLABS_API_KEY, else the key saved in the app (DPAPI secret store, read through Node)."""
+    global _el_key
+    if _el_key:
+        return _el_key
+    key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    if not key:
+        mod = json.dumps((ROOT / "app" / "lib" / "secrets.mjs").as_uri())
+        helper = f"import {{getSecret}} from {mod}; process.stdout.write(getSecret('elevenlabs')?.apiKey || '')"
+        r = subprocess.run(["node", "--input-type=module", "-e", helper], capture_output=True, text=True, cwd=ROOT)
+        key = r.stdout.strip()
+    if not key:
+        sys.exit("ElevenLabs is not connected: add your API key in the app (Accounts -> ElevenLabs) or set ELEVENLABS_API_KEY.")
+    _el_key = key
+    return key
+
+
+def el_request(path: str, body: dict | None = None) -> dict:
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    for attempt in range(5):
+        req = urllib.request.Request(
+            EL_API + path, data=data, method="POST" if data else "GET",
+            headers={"xi-api-key": el_key(), "content-type": "application/json", "accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            raw = e.read().decode("utf-8", "replace")
+            try:
+                detail = json.loads(raw).get("detail", raw)
+            except ValueError:
+                detail = raw
+            msg = detail.get("message", raw) if isinstance(detail, dict) else str(detail)
+            status = detail.get("status", "") if isinstance(detail, dict) else ""
+            if e.code in (429, 500, 502, 503, 504) and status != "quota_exceeded" and attempt < 4:
+                time.sleep(2 * 2 ** attempt)
+                continue
+            sys.exit(f"ElevenLabs error {e.code}{' (' + status + ')' if status else ''}: {msg}")
+        except urllib.error.URLError as e:
+            if attempt < 4:
+                time.sleep(2 * 2 ** attempt)
+                continue
+            sys.exit(f"ElevenLabs unreachable: {e.reason}")
+    raise AssertionError("unreachable")
+
+
+def el_settings(voice: dict) -> dict:
+    """Model + voice settings: the story's voice block overrides Settings (voice.elevenlabs)."""
+    d = {**CONFIG.get("voice", {}).get("elevenlabs", {}),
+         **{k: v for k, v in voice.items() if k in ("model", "stability", "similarity", "style", "speakerBoost")}}
+    return {
+        "model": str(d.get("model") or "eleven_multilingual_v2"),
+        "stability": float(d.get("stability", 0.45)),
+        "similarity": float(d.get("similarity", 0.8)),
+        "style": float(d.get("style", 0.0)),
+        "speakerBoost": bool(d.get("speakerBoost", True)),
+    }
+
+
+def el_voice_id(name: str) -> str:
+    return name.split(":", 1)[1] if name.startswith("el:") else name
+
+
+def atempo(samples: np.ndarray, factor: float) -> np.ndarray:
+    """Pitch-preserving speed change."""
+    with tempfile.TemporaryDirectory() as td:
+        a, b = Path(td) / "a.wav", Path(td) / "b.wav"
+        sf.write(a, samples, SR)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(a), "-af", f"atempo={factor:.4f}",
+                        "-ac", "1", "-ar", str(SR), str(b)], check=True)
+        out, _ = sf.read(b, dtype="float32")
+    return out
+
+
+def el_words(al: dict) -> list[dict]:
+    """Character alignment -> word timings (words are whitespace-separated runs)."""
+    words: list[dict] = []
+    cur, s0, e0 = "", 0.0, 0.0
+    for c, a, b in zip(al.get("characters") or [], al.get("character_start_times_seconds") or [],
+                       al.get("character_end_times_seconds") or []):
+        if c.isspace():
+            if cur:
+                words.append({"w": cur, "s": s0, "e": e0})
+                cur = ""
+            continue
+        if not cur:
+            s0 = a
+        cur += c
+        e0 = b
+    if cur:
+        words.append({"w": cur, "s": s0, "e": e0})
+    return words
+
+
+def eleven_say(text: str, voice_id: str, speed: float, s: dict, prev: str = "", nxt: str = "") -> tuple[np.ndarray, list[dict]]:
+    """ElevenLabs with-timestamps: 24 kHz PCM + exact word timings, no whisper needed."""
+    model = s["model"]
+    vs: dict = {"stability": s["stability"], "similarity_boost": s["similarity"]}
+    native = model not in EL_NO_SPEED
+    if native:
+        vs["speed"] = round(max(0.7, min(1.2, speed)), 3)
+    if model in EL_STYLE:
+        vs["style"] = s["style"]
+        vs["use_speaker_boost"] = s["speakerBoost"]
+    body: dict = {"text": text, "model_id": model, "voice_settings": vs}
+    if prev:
+        body["previous_text"] = prev[-400:]  # continuity across scenes
+    if nxt:
+        body["next_text"] = nxt[:400]
+    d = el_request(f"/v1/text-to-speech/{voice_id}/with-timestamps?output_format=pcm_24000", body)
+    samples = np.frombuffer(base64.b64decode(d["audio_base64"]), dtype="<i2").astype(np.float32) / 32768.0
+    words = el_words(d.get("alignment") or d.get("normalized_alignment") or {})
+    stretch = speed / vs["speed"] if native else speed
+    if abs(stretch - 1) > 0.01:
+        samples = atempo(samples, stretch)
+        words = [{"w": w["w"], "s": w["s"] / stretch, "e": w["e"] / stretch} for w in words]
+    dur = len(samples) / SR
+    return samples, [{**w, "e": min(w["e"], dur)} for w in words]
+
+
+def el_preflight(chars: int, model: str) -> None:
+    """Stop before spending anything if this month's credits can't cover the narration."""
+    need = int(chars * (0.5 if model in EL_HALF else 1.0))
+    try:
+        sub = el_request("/v1/user/subscription")
+    except SystemExit:
+        return  # key may lack "User: read"; ElevenLabs will refuse with quota_exceeded if needed
+    left = int(sub.get("character_limit", 0)) - int(sub.get("character_count", 0))
+    print(f"  ElevenLabs: ~{need} credits needed, {left} left this month")
+    if need > left:
+        reset = time.strftime("%d %b", time.localtime(sub.get("next_character_count_reset_unix") or time.time()))
+        sys.exit(f"Not enough ElevenLabs credits: this voice-over needs ~{need}, {left} left (resets {reset}). "
+                 "Pick a free voice (Kokoro) for this video, or top up on elevenlabs.io.")
+
+
 # ---------------------------------------------------------------- word timing
 
 def whisper_words(samples: np.ndarray) -> list[dict]:
@@ -241,10 +390,13 @@ def kokoro_lang(lang: str) -> str:
     return "en-us"
 
 
-def speak(text: str, engine: str, vname: str, speed: float, lang: str) -> tuple[np.ndarray, list[dict]]:
+def speak(text: str, engine: str, vname: str, speed: float, lang: str,
+          el: dict | None = None, prev: str = "", nxt: str = "") -> tuple[np.ndarray, list[dict]]:
     """Returns (samples, heard words) for one piece of text."""
     if engine == "edge":
         return edge_say(text, vname, speed)
+    if engine == "elevenlabs":
+        return eleven_say(text, el_voice_id(vname), speed, el or el_settings({}), prev, nxt)
     samples = kokoro_say(text, vname, speed, kokoro_lang(lang))
     return samples, (whisper_words(samples) if lang.startswith("en") else [])
 
@@ -260,6 +412,8 @@ def sample(voice: str, engine: str, lang: str) -> None:
     )
     if engine == "edge":
         samples, _ = edge_say(text, voice, 1.0)
+    elif engine == "elevenlabs":
+        samples, _ = eleven_say(text, el_voice_id(voice), 1.0, el_settings({}))
     else:
         samples = kokoro_say(text, voice, 1.0, kokoro_lang(lang))
     sf.write(out, samples, SR, subtype="PCM_16")
@@ -299,16 +453,32 @@ def main() -> None:
     t = lead_in
     scenes_out = []
     lexicon = {**CONFIG.get("voice", {}).get("lexicon", {}), **story.get("lexicon", {})}
+    el = el_settings(voice) if engine == "elevenlabs" else None
     rec_dir = pub / "recorded"
-    for idx, sc in enumerate(story["scenes"]):
+    scenes = story["scenes"]
+    spoken = [apply_lexicon(sc["say"].strip(), lexicon) for sc in scenes]
+
+    # work out which scenes need new audio (cache key = everything that changes the sound)
+    plan = []
+    for idx, sc in enumerate(scenes):
         text = sc["say"].strip()
         sc_speed = float(sc.get("speed", speed))
         rec = next(iter(sorted(rec_dir.glob(f"{sc['id']}.*"))), None) if rec_dir.exists() else None
         rec_tag = f"rec:{rec.name}:{rec.stat().st_mtime_ns}" if rec else ""
-        key = hashlib.sha1(f"{engine}|{vname}|{sc_speed}|{lang}|{text}|{json.dumps(lexicon, sort_keys=True)}|{rec_tag}".encode()).hexdigest()[:12]
+        el_tag = f"|{json.dumps(el, sort_keys=True)}" if el else ""
+        key = hashlib.sha1(f"{engine}|{vname}|{sc_speed}|{lang}|{text}|{json.dumps(lexicon, sort_keys=True)}|{rec_tag}{el_tag}".encode()).hexdigest()[:12]
         wav = cache / f"{idx:02d}-{sc['id']}-{key}.wav"
+        fresh = args.force or not (wav.exists() and wav.with_suffix(".json").exists())
+        plan.append((idx, sc, text, sc_speed, rec, wav, fresh))
+    if el:
+        chars = sum(len(spoken[idx]) for idx, _, _, _, rec, _, fresh in plan if fresh and not rec)
+        if chars:
+            el_preflight(chars, el["model"])
+
+    el_chars = 0
+    for idx, sc, text, sc_speed, rec, wav, fresh in plan:
         meta = wav.with_suffix(".json")
-        if wav.exists() and meta.exists() and not args.force:
+        if not fresh:
             samples, _ = sf.read(wav, dtype="float32")
             words = json.loads(meta.read_text(encoding="utf-8"))
             print(f"  [cache] {sc['id']}")
@@ -319,7 +489,11 @@ def main() -> None:
                 heard = whisper_words(samples) if lang.startswith("en") else []
             else:
                 print(f"  [voice] {sc['id']}: {text[:60]}")
-                samples, heard = speak(apply_lexicon(text, lexicon), engine, vname, sc_speed, lang)
+                prev = " ".join(spoken[max(0, idx - 2):idx])
+                nxt = spoken[idx + 1] if idx + 1 < len(spoken) else ""
+                samples, heard = speak(spoken[idx], engine, vname, sc_speed, lang, el, prev, nxt)
+                if el:
+                    el_chars += len(spoken[idx])
             dur = len(samples) / SR
             words = align(script_words(text), heard, dur)
             for old in cache.glob(f"{idx:02d}-{sc['id']}-*"):
@@ -331,7 +505,7 @@ def main() -> None:
         hold = float(sc.get("hold", 0.0))  # extra silent seconds after this scene
         start = t
         audio_end = t + dur
-        is_last = idx == len(story["scenes"]) - 1
+        is_last = idx == len(scenes) - 1
         end = audio_end + hold + (tail if is_last else gap)
         scenes_out.append({
             "id": sc["id"],
@@ -362,6 +536,8 @@ def main() -> None:
         "scenes": scenes_out,
     }
     (story_dir / "timeline.json").write_text(json.dumps(timeline, indent=1, ensure_ascii=False), encoding="utf-8")
+    if el_chars:
+        print(f"  ElevenLabs: {el_chars} characters sent ({el['model']})")
     print(f"done: {t:.1f}s, {len(scenes_out)} scenes -> {story_dir / 'timeline.json'}")
 
 

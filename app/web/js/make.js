@@ -103,6 +103,7 @@ const TABS = [
 
 export const story = async ([slug], query) => {
 	const s = await api(`/api/stories/${slug}`);
+	if (!state.voices) state.voices = await api('/api/voices').catch(() => null);
 	const tab = query.get('tab') || 'overview';
 	const job = s.job ? state.jobs.find((j) => j.id === s.job) : null;
 	const busy = !!job;
@@ -122,7 +123,7 @@ export const story = async ([slug], query) => {
 				<div class="row" style="justify-content:space-between"><h1>${esc(s.title)}</h1>${statusPill(job ? job.status : s.status)}</div>
 				<div class="facts">
 					<span><b>${fmtDur(s.duration)}</b> long</span><span><b>${s.scenes}</b> scenes</span><span>${esc(LANG[s.lang] || s.lang || '–')}</span>
-					<span>voice <b>${esc(s.voice?.name || '–')}</b></span>${s.format ? `<span>${esc(s.format)}</span>` : ''}<span>theme <b>${esc(s.storyMeta.theme)}</b></span>
+					<span>voice <b>${esc(s.voiceLabel || s.voice?.name || '–')}</b></span>${s.format ? `<span>${esc(s.format)}</span>` : ''}<span>theme <b>${esc(s.storyMeta.theme)}</b></span>
 				</div>
 				${busy ? `<div class="alert info" style="margin-top:14px"><a href="#/job/${job.id}">${esc(JOB_LABEL[job.type])} in progress — view live progress →</a></div>` : ''}
 				<div class="tabs">${TABS.map(([id, label]) => `<a class="${id === tab ? 'active' : ''}" href="#/story/${slug}?tab=${id}">${label}</a>`).join('')}</div>
@@ -179,6 +180,7 @@ const overviewTab = (T, s, busy) => {
 					<label class="field"><span>Theme</span><select class="input" name="theme">${['paper', 'mint', 'night'].map((t) => `<option ${t === s.storyMeta.theme ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
 					<label class="field"><span>Captions</span><select class="input" name="captionStyle">${['', 'karaoke', 'story', 'highlight', 'keyword'].map((t) => `<option value="${t}" ${t === s.storyMeta.captionStyle ? 'selected' : ''}>${t || 'theme default'}</option>`).join('')}</select></label>
 					<label class="field" style="grid-column:1/-1"><span>On-screen hook (first 3 s, 3–7 words)</span><input class="input" name="hookText" maxlength="60" value="${esc(s.storyMeta.hookText)}"></label>
+					${voiceField(s)}
 					<div class="row end" style="grid-column:1/-1"><button class="btn">${icon('check')} Save look</button></div>
 				</form>
 			</div>
@@ -207,9 +209,27 @@ const overviewTab = (T, s, busy) => {
 			e.preventDefault();
 			const f = Object.fromEntries(new FormData(e.target));
 			const r = await put(`/api/stories/${s.slug}/style`, f);
-			toast(r.note || 'Saved');
+			toast(f.voice && f.voice !== s.voice?.name ? 'Voice changed: click Re-render to record it' : r.note || 'Saved');
 		}),
 	);
+	let audio = null;
+	$('#playStoryVoice')?.addEventListener(
+		'click',
+		action(async () => {
+			const {url} = await post('/api/voices/sample', {voice: $('#storyVoice').value});
+			audio?.pause();
+			audio = new Audio(url);
+			await audio.play();
+		}),
+	);
+};
+
+const voiceField = (s) => {
+	const list = state.voices?.[String(s.lang || '').startsWith('hi') ? 'hi' : 'en'];
+	if (!list) return '';
+	const cur = s.voice?.name || '';
+	const opts = [...(cur && !list.some((o) => o.id === cur) ? [{id: cur, label: s.voiceLabel || cur}] : []), ...list];
+	return `<label class="field" style="grid-column:1/-1"><span>Voice <small>(a new voice is recorded on the next render)</small></span><div class="voice-row"><select class="input" name="voice" id="storyVoice">${opts.map((o) => `<option value="${esc(o.id)}" ${o.id === cur ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select><button type="button" class="btn icon" id="playStoryVoice" title="Hear this voice">${icon('volume')}</button></div></label>`;
 };
 
 const scriptTab = (T, s, busy) => {
@@ -429,7 +449,7 @@ export const create = async (_, query) => {
 				<ol>
 					<li><b>Hooks + script:</b> 10 hooks across proven formulas, ranked; the best one becomes a 3-layer hook (voice + on-screen text + first frame).</li>
 					<li><b>Check:</b> automatic lint for AI-isms, bait, hook length, re-hook and pacing — Claude fixes what fails.</li>
-					<li><b>Voice:</b> local Kokoro / edge-tts with word timings.</li>
+					<li><b>Voice:</b> ElevenLabs when connected, otherwise local Kokoro / edge-tts, with word timings.</li>
 					<li><b>Animate:</b> Claude writes the scenes with your channel's theme, cast and camera, then checks preview frames.</li>
 					<li><b>Render + QA:</b> 1080×1920 MP4 at −14 LUFS, frozen-frame and loudness checks.</li>
 				</ol>
@@ -440,7 +460,7 @@ export const create = async (_, query) => {
 	const sel = $('#voiceSel');
 	const fillVoices = () => {
 		const lang = form.lang.value;
-		const preferred = lang === 'en' && ch.voice?.name && ch.language === 'en' ? ch.voice.name : def[lang]?.name;
+		const preferred = ch.voice?.name && ch.language === lang ? ch.voice.name : def[lang]?.name;
 		sel.innerHTML = voices[lang].map((vo) => `<option value="${vo.id}" ${vo.id === preferred ? 'selected' : ''}>${esc(vo.label)}</option>`).join('');
 	};
 	fillVoices();

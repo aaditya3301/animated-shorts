@@ -26,13 +26,13 @@ Every frame is drawn by React code in [Remotion](https://remotion.dev). There is
 | 💡 **Ideas** | An inbox of ideas, each with a hook test and CTR, retention, payoff and wow scores, built from your research and references. |
 | ✍️ **Script** | 10 hooks across 21 named formulas, ranked. A three-layer hook (spoken line + on-screen text + first frame). Story formulas, a humanizer pass and an automatic lint that catches AI-isms, bait, slow hooks, missing re-hooks and pacing problems. |
 | 🎨 **Animate** | Themes (paper, blueprint mint, night glow), 4 caption styles, camera grammar (creep, punch-ins, kicks, flash), a 12-character cast with 18 poses and 14 faces, a motion-graphics kit (charts, stat cards, phone UI, chat cards, calendar) and 22+ props. |
-| 🗣️ **Voice** | Kokoro (offline, English), with voice blends for a unique channel voice. edge-tts for Hindi. A pronunciation lexicon. **Record your own voice per scene** in the browser. |
+| 🗣️ **Voice** | **ElevenLabs** (optional, your API key): studio-quality English and Hindi voices with exact word timings and a credit meter. Free fallback: Kokoro (offline, English) with voice blends for a unique channel voice, and edge-tts for Hindi. A pronunciation lexicon. **Record your own voice per scene** in the browser. |
 | ✅ **QA** | Loudness at −14 LUFS with a true-peak limiter, frozen-frame and black-frame detection, contact sheets, first-frame thumbnail. |
 | 📤 **Publish** | You approve each video, then it's scheduled into per-channel time slots. YouTube is scheduled with `publishAt`, so it posts even if your PC is off. Instagram Reels support **trial reels** (shown to non-followers first) and the AI label. |
 | 📈 **Learn** | Analytics sync: retention curve, average viewed, skip rate, shares, saves, non-follower reach. Each post is compared with your own baseline, and an ordered **flop diagnosis** (originality → hook → body → legibility → sends) leads to a one-click **"make a fixed version"**. |
 | 🤖 **Automate** | **Autopilot** makes videos overnight from your top ideas and waits for your approval. **Comment keyword → DM** on Instagram. |
 
-All writing steps run on **Claude Sonnet** through your Claude Code login. Voice, rendering and QA run locally for free.
+All writing steps run on **Claude Sonnet** through your Claude Code login. Rendering and QA run locally for free. The voice is free and local with Kokoro, or uses your ElevenLabs credits.
 
 ## Quick start
 
@@ -66,7 +66,7 @@ To test the whole flow, posting included, without touching your accounts, run `n
 | **Publish** | Approval queue, upcoming posts by day, history |
 | **Performance** | Metrics against your baseline, the diagnosis, "make a fixed version", "more like this", and the DM log |
 | **Channels** | Niche, audience, tone, pillars, banned phrases, theme, captions, cast, voice, posting slots, autopilot and DM rules |
-| **Accounts** | Step-by-step guides to connect YouTube and Instagram |
+| **Accounts** | Step-by-step guides to connect YouTube, Instagram and ElevenLabs |
 | **Settings** | System checks, voices, lexicon, render quality, whisper paths, dry run |
 
 <img src="docs/assets/app-video.jpg" width="860" alt="Video page: hook batch" />
@@ -87,6 +87,11 @@ Tokens are encrypted with Windows DPAPI under `%APPDATA%\animated-shorts\secrets
 1. On [Meta for Developers](https://developers.facebook.com/apps), create a **Business** app and add the **Instagram** product.
 2. Go to *API setup with Instagram business login*, add your account and **generate a token**.
 3. In the app: Accounts → paste the token. It refreshes itself automatically before its 60-day expiry.
+
+**ElevenLabs** (optional, for better voices):
+1. On [elevenlabs.io → API keys](https://elevenlabs.io/app/settings/api-keys), create a key with **Text to Speech**, **Voices: read** and **User: read** (for the credit meter).
+2. In the app: Accounts → paste the key. Your ElevenLabs voices appear first (★) in every voice picker; pick the default voice and model in Settings.
+3. You can switch any existing video to a new voice on its Overview tab, then re-render.
 
 Posting a Reel needs a public video URL for about a minute. The app opens a temporary Cloudflare quick tunnel that serves **only that one file**, then closes it.
 
@@ -140,12 +145,15 @@ Voice, captions, music, rendering and QA are free and local. Measured Claude Son
 
 On Pro or Max this counts toward your usage limits. The app shows exact numbers per job and per video.
 
+ElevenLabs (optional) bills about one credit per narrated character: roughly 600–900 credits for a 45 s Short on Multilingual v2 or v4, half that on Flash or v4 Turbo. The Starter plan's 40,000 credits a month cover about 45 Shorts. Scenes are cached, so a re-render or a visual change costs nothing; only changed lines are re-voiced. The voice step checks your balance before it spends anything.
+
 ## Good to know
 
 - **YouTube's inauthentic-content policy** demonetises templated, mass-produced videos. Every video here has its own story, and each channel has its own visual identity. Keep it that way.
 - **AI disclosure:** fully animated cartoons don't need YouTube's "altered or synthetic" flag, and you can turn it on per channel anyway. Instagram's `is_ai_generated` label is on by default.
 - **Remotion licence:** free for individuals and companies of up to 3 people ([details](https://www.remotion.dev/license)). This project stays on 4.x.
 - **edge-tts** (Hindi voices) is an unofficial endpoint; the offline Kokoro Hindi voices are the fallback.
+- **ElevenLabs licence:** the free plan is non-commercial and needs attribution. Use Starter or above for monetised channels.
 - **Comment → DM** uses polling and Instagram private replies (one per commenter, within 7 days). Meta may require Advanced Access before you can message commenters who aren't testers; the app shows Meta's error if so.
 - **Rendering** takes roughly 2–5 minutes per 45 s video on a laptop CPU. No GPU is needed.
 

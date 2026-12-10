@@ -1,4 +1,4 @@
-import {$, $$, action, api, confirmDialog, del, esc, fmtTokens, icon, post, put, state, toast, totalIn, view} from './core.js';
+import {$, $$, action, api, confirmDialog, del, esc, fmtTokens, fmtWhen, icon, post, put, state, toast, totalIn, view, voiceEngine} from './core.js';
 
 const CAST = ['ravi', 'meera', 'arjun', 'priya', 'dadi', 'dadu', 'boss', 'kid', 'sam', 'neha', 'inventor', 'singh'];
 const FORMATS = ['story', 'origin', 'life-hack', 'explainer', 'myth-vs-fact', 'list', 'experiment', 'build'];
@@ -37,7 +37,7 @@ export const channelsView = async (_, query) => {
 					<div class="section-title"><h2>Look & voice</h2></div>
 					<div class="form-grid">
 						<label class="field"><span>Language</span><select class="input" name="language"><option value="en" ${c.language === 'en' ? 'selected' : ''}>English</option><option value="hi" ${c.language === 'hi' ? 'selected' : ''}>Hindi / Hinglish</option></select></label>
-						<label class="field"><span>Voice</span><select class="input" name="voiceName">${[...voices.en, ...voices.hi].map((o) => `<option value="${o.id}" ${o.id === c.voice?.name ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>
+						<label class="field"><span>Voice</span><select class="input" name="voiceName"><option value="" ${c.voice?.name ? '' : 'selected'}>Default voice from Settings</option>${[...voices.en, ...voices.hi].map((o) => `<option value="${o.id}" ${o.id === c.voice?.name ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>
 						<label class="field"><span>Theme</span><select class="input" name="theme">${opt(['paper', 'mint', 'night'], c.theme)}</select></label>
 						<label class="field"><span>Captions</span><select class="input" name="captionStyle">${opt(['karaoke', 'story', 'highlight', 'keyword'], c.captionStyle)}</select></label>
 					</div>
@@ -89,8 +89,8 @@ export const channelsView = async (_, query) => {
 			e.preventDefault();
 			const f = e.target;
 			const fd = new FormData(f);
-			const voiceName = fd.get('voiceName');
-			const engine = /Neural$/.test(voiceName) ? 'edge' : 'kokoro';
+			const voiceName = fd.get('voiceName') || '';
+			const engine = voiceName ? voiceEngine(voiceName) : '';
 			await put(`/api/channels/${c.id}`, {
 				name: fd.get('name'),
 				niche: fd.get('niche'),
@@ -132,6 +132,7 @@ export const accountsView = async () => {
 	const acc = await api('/api/accounts');
 	const y = acc.youtube;
 	const g = acc.instagram;
+	const e = acc.elevenlabs || {connected: false};
 	const v = view();
 	v.innerHTML = `
 		<div class="page-head"><div><h1>Accounts</h1><p>Connect one YouTube channel and one Instagram professional account. Tokens are encrypted with Windows DPAPI and stored outside the repo.</p></div></div>
@@ -170,6 +171,29 @@ export const accountsView = async () => {
 				}
 				<p class="small muted">Posting a Reel needs a public video URL for a minute: the app opens a temporary Cloudflare tunnel that only serves that one file, then closes it.</p>
 			</div>
+		</div>
+		<div class="card pad stack">
+			<div class="section-title"><h2>${icon('mic')} ElevenLabs voices <span class="small muted">optional</span></h2>${e.connected ? '<span class="pill done">connected</span>' : '<span class="pill draft">not connected</span>'}</div>
+			${
+				e.connected
+					? `${
+							e.limit
+								? `<p>Plan <b>${esc(e.tier)}</b> · <b>${e.used.toLocaleString()}</b> of ${e.limit.toLocaleString()} credits used this month · resets ${esc(fmtWhen(e.resetAt))}</p>
+						<div class="meter"><span style="width:${Math.min(100, (e.used / e.limit) * 100).toFixed(1)}%"></span></div>
+						<p class="small muted">About <b>${e.videosLeft}</b> more 45-second voice-overs this month (~850 credits each on Multilingual v2 or v4, half that on Flash/Turbo). Cached scenes are never billed twice.</p>`
+								: `<p class="small muted">Connected. ${esc(e.error || '')} (Give the key the “User: read” permission to see your credit balance here.)</p>`
+						}
+						<p class="small">Your ElevenLabs voices now appear first (★) in every voice picker. Choose the default and the model in <a href="#/settings">Settings</a>.</p>
+						<div class="row"><button class="btn danger" id="elOff">Disconnect</button></div>`
+					: `<p class="muted">Studio-quality English (and Hindi) narration. Without it the app uses the free offline Kokoro voices.</p>
+						<ol class="guide">
+							<li>Sign in at <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank">elevenlabs.io → Developers → API keys</a>.</li>
+							<li>Create a key with <b>Text to Speech</b> access, <b>Voices: read</b> and <b>User: read</b> (for the credit meter).</li>
+							<li>Paste it below. A paid plan (Starter or above) is needed to monetise videos with these voices.</li>
+						</ol>
+						<label class="field"><span>API key</span><input class="input mono" id="elKey" placeholder="sk_…" autocomplete="off"></label>
+						<div class="row end"><button class="btn primary" id="elSave">${icon('check')} Connect ElevenLabs</button></div>`
+			}
 		</div>`;
 	$('#ytSave')?.addEventListener(
 		'click',
@@ -199,6 +223,16 @@ export const accountsView = async () => {
 	);
 	$('#igRefresh')?.addEventListener('click', action(async () => (await post('/api/accounts/instagram/refresh'), toast('Token refreshed'), accountsView())));
 	$('#igOff')?.addEventListener('click', action(async () => (await post('/api/accounts/instagram/disconnect'), accountsView())));
+	$('#elSave')?.addEventListener(
+		'click',
+		action(async () => {
+			await post('/api/accounts/elevenlabs', {apiKey: $('#elKey').value});
+			state.voices = null;
+			toast('ElevenLabs connected');
+			accountsView();
+		}),
+	);
+	$('#elOff')?.addEventListener('click', action(async () => (await post('/api/accounts/elevenlabs/disconnect'), (state.voices = null), accountsView())));
 	window.addEventListener('focus', function once() {
 		window.removeEventListener('focus', once);
 		if (location.hash.startsWith('#/accounts')) accountsView();
@@ -238,6 +272,15 @@ export const settingsView = async () => {
 					<label class="field"><span>Hindi voice</span><select class="input" name="hi_name">${opt('hi', config.voice.hi.name)}</select></label>
 					<label class="field"><span>Speed</span><input class="input" type="number" name="hi_speed" min="0.7" max="1.4" step="0.05" value="${config.voice.hi.speed}"></label>
 				</div>
+				${
+					voices.elevenlabs?.connected
+						? `<div class="form-grid">
+					<label class="field" style="grid-column:1/-1"><span>ElevenLabs model</span><select class="input" name="el_model">${voices.elevenlabs.models.map((m) => `<option value="${m.id}" ${m.id === (config.voice.elevenlabs?.model || voices.elevenlabs.defaultModel) ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>
+					<label class="field"><span>Stability <small>(lower = more expressive)</small></span><input class="input" type="number" name="el_stability" min="0" max="1" step="0.05" value="${config.voice.elevenlabs?.stability ?? 0.45}"></label>
+					<label class="field"><span>Style <small>(Multilingual v2 only, 0 = most stable)</small></span><input class="input" type="number" name="el_style" min="0" max="1" step="0.05" value="${config.voice.elevenlabs?.style ?? 0}"></label>
+				</div>`
+						: '<p class="small muted">Want studio-quality voices? Connect ElevenLabs in <a href="#/accounts">Accounts</a>.</p>'
+				}
 				<label class="field"><span>Pronunciation fixes <small>(word = how to say it, one per line)</small></span><textarea class="input mono" name="lexicon" rows="3" placeholder="Claude = Clawd">${esc(lex)}</textarea></label>
 				<div class="section-title"><h2>Rendering</h2></div>
 				<div class="form-grid">
@@ -267,6 +310,7 @@ export const settingsView = async () => {
 			);
 			const r = await put('/api/settings', {
 				voice: {en: {name: f.en_name, speed: f.en_speed}, hi: {name: f.hi_name, speed: f.hi_speed}},
+				...(f.el_model && {elevenlabs: {model: f.el_model, stability: f.el_stability, style: f.el_style}}),
 				lexicon,
 				render: {concurrency: f.concurrency, crf: f.crf},
 				whisper: {bin: f.whisper_bin, model: f.whisper_model, multilingual: f.whisper_multilingual},

@@ -7,7 +7,7 @@
   "title": "The 2-Minute Rule",          // shown in the app
   "lang": "en-us",                        // "en-us" | "en-gb" | "hi"
   "format": "life-hack",                  // story | life-hack | explainer | build | myth-vs-fact
-  "voice": { "engine": "kokoro", "name": "af_heart", "speed": 1.05 },
+  "voice": { "engine": "kokoro", "name": "af_heart", "speed": 1.05 },  // or {"engine":"elevenlabs","name":"el:<voice_id>","model":"eleven_multilingual_v2","speed":1.1}
   "leadIn": 0.3, "gap": 0.3, "tail": 1.4, // seconds of silence: before, between scenes, after
   "music": "music/marimba-loop.wav",      // optional (theme default otherwise): marimba-loop / pluck-loop / pulse-loop
   "targetSeconds": 45,                    // 30 | 45 | 60
