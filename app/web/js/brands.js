@@ -156,11 +156,9 @@ export const brandView = async ([id]) => {
 	const ig = a.instagram || {};
 	const v = view();
 	v.innerHTML = `
-		<a class="back" href="#/home">${icon('back')} Overview</a>
 		<div class="brand-hero">
 			${brandAvatar(b, 72)}
 			<div class="bh-text"><div class="eyebrow">Brand</div><h1>${esc(b.name)}</h1><p>${esc(b.niche || '')}</p></div>
-			<div class="row"><a class="btn" href="#/library?brand=${esc(b.id)}">${icon('grid')} Videos</a><a class="btn" href="#/ideas">${icon('bulb')} Ideas</a><a class="btn" href="#/channels?id=${esc(b.id)}">${icon('sliders')} Brand settings</a></div>
 		</div>
 		${b.dryRun ? '<div class="alert info" style="margin-bottom:14px">Dry-run mode is on: posting is simulated.</div>' : ''}
 		<div class="card pad gen-card">

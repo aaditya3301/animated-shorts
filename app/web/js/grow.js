@@ -1,4 +1,4 @@
-import {$, $$, action, api, confirmDialog, del, esc, fmtAgo, fmtNum, fmtWhen, icon, on, platformIcon, post, put, statusPill, toast, view} from './core.js';
+import {$, $$, action, api, confirmDialog, del, esc, fmtAgo, fmtNum, fmtWhen, icon, on, platformIcon, post, put, state, statusPill, toast, view} from './core.js';
 import {bindPostRows, postRow} from './make.js';
 
 const channelSelect = (channels, current) => `<select class="input" id="chanSel" style="max-width:240px">${channels.map((c) => `<option value="${c.id}" ${c.id === current ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`;
@@ -6,7 +6,7 @@ const channelSelect = (channels, current) => `<select class="input" id="chanSel"
 // ------------------------------------------------------------------ ideas
 export const ideasView = async (_, query) => {
 	const channels = await api('/api/channels');
-	const current = query.get('channel') || channels[0].id;
+	const current = query.get('channel') || state.brand || channels[0].id;
 	const ch = channels.find((c) => c.id === current) || channels[0];
 	const [list, research] = await Promise.all([api(`/api/ideas?channel=${ch.id}`), api(`/api/channels/${ch.id}/research`)]);
 	const inbox = list.filter((i) => i.status === 'inbox');
@@ -15,7 +15,7 @@ export const ideasView = async (_, query) => {
 	v.innerHTML = `
 		<div class="page-head">
 			<div><h1>Ideas</h1><p>Research your audience, then let Sonnet fill the inbox with scored, hook-tested ideas.</p></div>
-			<div class="row">${channelSelect(channels, ch.id)}<button class="btn" id="research">${icon('users')} ${research.markdown ? 'Refresh' : 'Run'} audience research</button><button class="btn primary" id="gen">${icon('sparkle')} Generate 12 ideas</button></div>
+			<div class="row">${state.brand ? '' : channelSelect(channels, ch.id)}<button class="btn" id="research">${icon('users')} ${research.markdown ? 'Refresh' : 'Run'} audience research</button><button class="btn primary" id="gen">${icon('sparkle')} Generate 12 ideas</button></div>
 		</div>
 		${research.markdown ? `<details class="card pad" style="margin-bottom:16px"><summary><b>Audience research</b> <span class="small muted">· the 8 lists + scored problems Claude uses for every script</span></summary><pre class="md">${esc(research.markdown)}</pre></details>` : '<div class="alert info" style="margin-bottom:16px">Tip: run audience research once per channel — scripts built on real audience problems and phrases perform far better than generic ones.</div>'}
 		<div class="section-title"><h2>Inbox (${inbox.length})</h2></div>
@@ -37,7 +37,7 @@ export const ideasView = async (_, query) => {
 			}
 		</div>
 		${list.filter((i) => i.status !== 'inbox').length ? `<details style="margin-top:20px"><summary class="small">Used / archived (${list.filter((i) => i.status !== 'inbox').length})</summary><div class="card" style="margin-top:10px">${list.filter((i) => i.status !== 'inbox').map((i) => `<div class="post-row"><span>${statusPill(i.status)}</span><div><div class="t">${esc(i.title)}</div><div class="sub">${esc(i.hook)}</div></div>${i.slug ? `<a class="btn small-btn" href="#/story/${i.slug}">Open</a>` : `<button class="btn small-btn" data-restore="${i.id}">Restore</button>`}</div>`).join('')}</div></details>` : ''}`;
-	$('#chanSel').addEventListener('change', (e) => (location.hash = `#/ideas?channel=${e.target.value}`));
+	$('#chanSel')?.addEventListener('change', (e) => (location.hash = `#/ideas?channel=${e.target.value}`));
 	$('#gen').addEventListener('click', action(async () => (location.hash = `#/job/${(await post('/api/ideas/generate', {channel: ch.id, count: 12})).id}`)));
 	$('#research').addEventListener('click', action(async () => (location.hash = `#/job/${(await post(`/api/channels/${ch.id}/research`)).id}`)));
 	$$('[data-archive]').forEach((b) => b.addEventListener('click', action(async () => (await put(`/api/ideas/${b.dataset.archive}`, {status: 'archived'}), ideasView(_, query)))));
@@ -108,12 +108,16 @@ export const discoverView = async (_, query) => {
 	$('#search').addEventListener('submit', action(async (e) => (e.preventDefault(), (location.hash = `#/job/${(await post('/api/discover', {query: e.target.query.value})).id}`))));
 	$('#ref').addEventListener('submit', action(async (e) => (e.preventDefault(), (location.hash = `#/job/${(await post('/api/references', {url: e.target.url.value})).id}`))));
 	$$('[data-bd]').forEach((b) => b.addEventListener('click', action(async () => (location.hash = `#/job/${(await post('/api/references', {url: b.dataset.bd})).id}`))));
-	$$('[data-ideas]').forEach((b) => b.addEventListener('click', action(async () => (location.hash = `#/job/${(await post('/api/ideas/generate', {channel: channels[0].id, count: 8, references: [b.dataset.ideas]})).id}`))));
+	$$('[data-ideas]').forEach((b) => b.addEventListener('click', action(async () => (location.hash = `#/job/${(await post('/api/ideas/generate', {channel: state.brand || channels[0].id, count: 8, references: [b.dataset.ideas]})).id}`))));
 };
 
 // ------------------------------------------------------------------ publish (queue + calendar)
 export const publishView = async () => {
-	const [postsList, stories, acc] = await Promise.all([api('/api/posts'), api('/api/stories'), api('/api/accounts')]);
+	const [allPosts, allStories, acc] = await Promise.all([api('/api/posts'), api('/api/stories'), api('/api/accounts')]);
+	const brand = state.brand;
+	const postsList = allPosts.filter((p) => !brand || (p.channel || 'main') === brand);
+	const stories = allStories.filter((s) => !brand || s.channel === brand);
+	const ba = acc.brands.find((x) => x.id === brand) || acc.brands[0] || {};
 	const scheduledSlugs = new Set(postsList.filter((p) => !['failed', 'cancelled'].includes(p.status)).map((p) => p.slug));
 	const waiting = stories.filter((s) => s.status === 'rendered' && !scheduledSlugs.has(s.slug));
 	const upcoming = postsList.filter((p) => ['scheduled', 'uploading', 'publishing', 'queued-on-platform'].includes(p.status)).sort((a, b) => a.scheduledAt - b.scheduledAt);
@@ -123,7 +127,7 @@ export const publishView = async () => {
 	const v = view();
 	v.innerHTML = `
 		<div class="page-head"><div><h1>Publish</h1><p>Approve, schedule and track posts. YouTube posts are uploaded right away and released by YouTube at the slot time; Instagram posts go out at the slot time while this app is running.</p></div></div>
-		${!acc.youtube.connected || !acc.instagram.connected ? `<div class="alert warn" style="margin-bottom:14px">${icon('key')} Connect your accounts in <a href="#/accounts">Accounts</a> before posting.${acc.dryRun ? ' (Dry-run is on, so you can test the flow now.)' : ''}</div>` : ''}
+		${!ba.youtube?.connected || !ba.instagram?.connected ? `<div class="alert warn" style="margin-bottom:14px">${icon('key')} ${!ba.youtube?.connected && !ba.instagram?.connected ? 'YouTube and Instagram are' : !ba.youtube?.connected ? 'YouTube is' : 'Instagram is'} not connected for this brand. Connect on its <a href="#/brand/${encodeURIComponent(ba.id || 'main')}">Dashboard</a>.${acc.dryRun ? ' (Dry-run is on, so you can test the flow now.)' : ''}</div>` : ''}
 		<div class="section-title"><h2>Waiting for approval (${waiting.length})</h2></div>
 		<div class="card" style="margin-bottom:18px">${waiting.map((s) => `<a class="post-row" href="#/story/${s.slug}?tab=publish"><img class="mini" src="${s.poster || '/favicon.svg'}" alt=""><div><div class="t">${esc(s.title)}</div><div class="sub">rendered ${fmtAgo(s.video?.renderedAt)}</div></div><span></span><span class="btn small-btn primary">Review & schedule</span></a>`).join('') || '<p class="muted" style="padding:16px">Nothing waiting.</p>'}</div>
 		<div class="section-title"><h2>${icon('calendar')} Upcoming</h2></div>
@@ -144,7 +148,9 @@ const metric = (m, b, key, fmt = fmtNum, higherIsBetter = true) => {
 };
 
 export const performanceView = async () => {
-	const [list, health, dms] = await Promise.all([api('/api/performance'), api('/api/account-health').catch(() => ({})), api('/api/dm-log').catch(() => [])]);
+	const brand = state.brand || 'main';
+	const [all, health, dms] = await Promise.all([api('/api/performance'), api(`/api/account-health?brand=${encodeURIComponent(brand)}`).catch(() => ({})), api('/api/dm-log').catch(() => [])]);
+	const list = all.filter((x) => ((x.post || x).channel || 'main') === brand);
 	const v = view();
 	const pct = (x) => `${Math.round(x)}%`;
 	v.innerHTML = `

@@ -540,7 +540,10 @@ const brandOf = (id) => {
 	return b;
 };
 const queryBrand = (req) => brandOf(new URL(req.url, 'http://x').searchParams.get('brand'));
-route('GET', '/api/accounts', async () => ({...(await accounts()), elevenlabs: await el.status()}));
+route('GET', '/api/accounts', async () => {
+	const a = await accounts();
+	return {...a, brands: a.brands.map((b) => ({...b, logo: brandLogo(b.name)})), elevenlabs: await el.status()};
+});
 route('GET', '/api/accounts/brand', (_, __, req) => {
 	const b = queryBrand(req);
 	return brandAccounts(b).then((a) => ({brand: b, ...a}));

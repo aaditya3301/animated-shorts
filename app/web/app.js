@@ -23,34 +23,66 @@ const views = {
 };
 const NAV_PARENT = {story: 'library', job: 'activity'};
 
-/** Sidebar list of brands with YouTube / Instagram status dots. */
+// ------------------------------------------------------------------ sidebar: two modes
+// Outside a brand: Overview + the list of brands. Inside a brand: that brand's own pages.
+const BRAND_VIEWS = new Set(['brand', 'library', 'create', 'ideas', 'discover', 'publish', 'performance', 'activity', 'channels', 'story', 'job']);
 const hue = (id) => [...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 17);
-const renderBrands = async () => {
+const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+const avatar = (b, cls = 'mini') => (b.logo ? `<img class="avatar ${cls}" src="${b.logo}" alt="">` : `<span class="avatar ${cls}" style="--h:${hue(b.id)}">${esc(initials(b.name))}</span>`);
+const link = (key, href, ic, label, extra = '') => `<a href="${href}" data-nav="${key}"><i data-icon="${ic}"></i><span>${label}</span>${extra}</a>`;
+
+const loadBrands = async () => {
 	try {
-		const {brands} = await api('/api/accounts');
-		const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
-		$('#navBrands').innerHTML = brands
-			.map(
-				(b) => `<a href="#/brand/${esc(b.id)}" data-nav="brand:${esc(b.id)}"><span class="avatar mini" style="--h:${hue(b.id)}">${esc(initials(b.name))}</span><span class="nb-name">${esc(b.name)}</span><span class="nb-dots"><i class="d yt ${b.youtube?.connected ? 'on' : ''}" title="YouTube ${b.youtube?.connected ? 'connected' : 'not connected'}"></i><i class="d ig ${b.instagram?.connected ? 'on' : ''}" title="Instagram ${b.instagram?.connected ? 'connected' : 'not connected'}"></i></span></a>`,
-			)
-			.join('');
-		const key = location.hash.startsWith('#/brand/') ? `brand:${location.hash.slice(8).split(/[/?]/)[0]}` : '';
-		$$('#navBrands [data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === key));
+		state.brands = (await api('/api/accounts')).brands || [];
 	} catch {
 		/* server restarting */
 	}
 };
-window.addEventListener('brands-changed', renderBrands);
-$('#navAddBrand').addEventListener('click', async () => {
-	const name = prompt('Name of the new brand (e.g. "Paisa Explained")?');
-	if (!name?.trim()) return;
-	try {
-		const c = await api('/api/channels', {method: 'POST', body: {name: name.trim()}});
-		await renderBrands();
-		location.hash = `#/brand/${c.id}`;
-	} catch (e) {
-		toast(e.message, 'err');
+
+const renderNav = (active) => {
+	const b = state.brand && state.brands.find((x) => x.id === state.brand);
+	const nav = $('#nav');
+	if (b) {
+		const id = encodeURIComponent(b.id);
+		nav.innerHTML = `
+			<a class="nav-back" href="#/home"><i data-icon="back"></i><span>All brands</span></a>
+			<div class="nav-brand">${avatar(b, 'md')}<div><b>${esc(b.name)}</b><span class="nb-status"><i class="d yt ${b.youtube?.connected ? 'on' : ''}"></i>YouTube <i class="d ig ${b.instagram?.connected ? 'on' : ''}"></i>Instagram</span></div></div>
+			${link('brand', `#/brand/${id}`, 'home', 'Dashboard')}
+			${link('library', `#/library?brand=${id}`, 'grid', 'Videos')}
+			${link('ideas', `#/ideas?channel=${id}`, 'bulb', 'Ideas')}
+			${link('create', `#/create?channel=${id}`, 'wand', 'Custom video')}
+			${link('discover', `#/discover?brand=${id}`, 'search', 'Discover')}
+			${link('publish', `#/publish?brand=${id}`, 'send', 'Publish')}
+			${link('performance', `#/performance?brand=${id}`, 'chart', 'Performance')}
+			${link('activity', `#/activity?brand=${id}`, 'pulse', 'Activity', '<span class="badge" id="activeCount" hidden></span>')}
+			${link('channels', `#/channels?id=${id}`, 'sliders', 'Brand settings')}`;
+	} else {
+		nav.innerHTML = `
+			${link('home', '#/home', 'home', 'Overview')}
+			<div class="nav-h"><span>Brands</span><button type="button" class="nav-add" id="navAddBrand" title="New brand" aria-label="New brand">+</button></div>
+			${state.brands.map((x) => `<a href="#/brand/${encodeURIComponent(x.id)}" data-nav="brand:${esc(x.id)}">${avatar(x)}<span class="nb-name">${esc(x.name)}</span><span class="nb-dots"><i class="d yt ${x.youtube?.connected ? 'on' : ''}"></i><i class="d ig ${x.instagram?.connected ? 'on' : ''}"></i></span></a>`).join('')}
+			<div class="nav-sep"></div>
+			${link('accounts', '#/accounts', 'key', 'Connections')}
+			${link('settings', '#/settings', 'sliders', 'Settings')}`;
+		$('#navAddBrand').addEventListener('click', async () => {
+			const name = prompt('Name of the new brand?');
+			if (!name?.trim()) return;
+			try {
+				const c = await api('/api/channels', {method: 'POST', body: {name: name.trim()}});
+				await loadBrands();
+				location.hash = `#/brand/${c.id}`;
+			} catch (e) {
+				toast(e.message, 'err');
+			}
+		});
 	}
+	$$('#nav [data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === active));
+	paintIcons(nav);
+	renderSidebar();
+};
+window.addEventListener('brands-changed', async () => {
+	await loadBrands();
+	route();
 });
 
 const refreshJobs = async () => {
@@ -61,8 +93,10 @@ const refreshJobs = async () => {
 const renderSidebar = () => {
 	const active = state.jobs.filter((j) => j.status === 'running' || j.status === 'queued');
 	const badge = $('#activeCount');
-	badge.hidden = !active.length;
-	badge.textContent = active.length;
+	if (badge) {
+		badge.hidden = !active.length;
+		badge.textContent = active.length;
+	}
 	const run = state.jobs.find((j) => j.status === 'running');
 	const now = $('#nowRunning');
 	if (run) {
@@ -115,11 +149,15 @@ const route = async () => {
 	const [pathPart, qs = ''] = raw.split('?');
 	const [name = 'home', ...params] = pathPart.split('/');
 	const v = views[name] ? name : 'home';
-	const key = v === 'brand' ? `brand:${params[0]}` : v;
-	$$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === key || NAV_PARENT[v] === a.dataset.nav));
+	const query = new URLSearchParams(qs);
+	if (!state.brands.length) await loadBrands();
+	if (v === 'brand') state.brand = decodeURIComponent(params[0] || '');
+	else if (BRAND_VIEWS.has(v)) state.brand = query.get('brand') || query.get('channel') || (v === 'channels' && query.get('id')) || state.brand || state.brands[0]?.id || null;
+	else state.brand = null;
+	renderNav(NAV_PARENT[v] || v);
 	clearHandlers();
 	try {
-		await views[v](params.map(decodeURIComponent), new URLSearchParams(qs));
+		await views[v](params.map(decodeURIComponent), query);
 	} catch (e) {
 		$('#view').innerHTML = `<div class="empty-state"><h2>Something went wrong</h2><p>${esc(e.message)}</p><a class="btn" href="#/home">Back home</a></div>`;
 	}
@@ -135,7 +173,6 @@ paintIcons();
 if (document.readyState === 'complete') connectEvents();
 else window.addEventListener('load', connectEvents, {once: true});
 refreshJobs().catch(() => {});
-renderBrands();
 checkHealth();
 setInterval(checkHealth, 60000);
 route();

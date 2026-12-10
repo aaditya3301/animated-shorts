@@ -159,4 +159,4 @@ const handlers = {};
 export const on = (type, fn) => (handlers[type] ||= []).push(fn);
 export const clearHandlers = () => Object.keys(handlers).forEach((k) => (handlers[k] = []));
 export const emitLocal = (type, data) => (handlers[type] || []).forEach((fn) => fn(data));
-export const state = {jobs: [], voices: null, channels: null};
+export const state = {jobs: [], voices: null, channels: null, brand: null, brands: []};

@@ -451,7 +451,9 @@ export const activity = async () => {
 	state.jobs = await api('/api/jobs');
 	const usage = await api('/api/usage');
 	const v = view();
-	const draw = () => ($('#jobs').innerHTML = state.jobs.length ? state.jobs.map(jobRow).join('') : '<p class="muted" style="padding:20px">No jobs yet.</p>');
+	// inside a brand: its own jobs, plus jobs that belong to no brand (Discover, breakdowns)
+	const mine = () => state.jobs.filter((j) => !state.brand || !j.input?.channel || j.input.channel === state.brand);
+	const draw = () => ($('#jobs').innerHTML = mine().length ? mine().map(jobRow).join('') : '<p class="muted" style="padding:20px">No jobs yet.</p>');
 	v.innerHTML = `
 		<div class="page-head"><div><h1>Activity</h1><p>Every generation, revision, render and research job. Jobs run one at a time.</p></div></div>
 		<div class="kv kpis">
