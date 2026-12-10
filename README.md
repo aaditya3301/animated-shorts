@@ -161,6 +161,10 @@ ElevenLabs (optional) bills about one credit per narrated character: roughly 600
 
 The hook, retention, packaging and diagnosis guidance is distilled from [vyralcontent/content-skills](https://github.com/vyralcontent/content-skills) (MIT, © 2026 Vyral). The design study behind v0.2 is in [`docs/analysis/reels-2026-12.md`](docs/analysis/reels-2026-12.md). See [CREDITS.md](CREDITS.md).
 
+## Privacy
+
+The app runs on your computer and the author collects nothing. See the [privacy policy](PRIVACY.md).
+
 ## License
 
 [MIT](LICENSE)
