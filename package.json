@@ -9,6 +9,7 @@
     "make": "node scripts/make.mjs",
     "voice": "node scripts/run-python.mjs scripts/voice.py",
     "stills": "node scripts/stills.mjs",
+    "brand": "node scripts/brand.mjs",
     "studio": "remotion studio src/index.ts",
     "sounds": "node scripts/run-python.mjs scripts/sounds.py",
     "sync": "node scripts/sync-stories.mjs",

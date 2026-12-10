@@ -115,6 +115,7 @@ You can also run `npx skills add aaditya3301/animated-shorts`. The skill ([`skil
 | `npm run stills -- <slug>` | Preview frame per scene + contact sheet |
 | `npm run make -- <slug>` | Voice → render → master → QA (`--skip-voice`, `--revoice`) |
 | `npm run qa -- <slug>` | QA a rendered video |
+| `npm run brand -- "Channel name"` | Channel profile picture (800×800) and banner (2048×1152) from the app's own characters (`--tagline`, `--theme`, `--left`, `--right`) |
 | `npm run studio` | Remotion Studio |
 | `npm test` | Platform connector tests (offline) |
 

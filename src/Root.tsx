@@ -4,6 +4,7 @@ import {stories} from './stories';
 import {H, W} from './lib/theme';
 import {StoryMeta, StoryMetaCtx} from './lib/Shell';
 import type {Timeline} from './lib/timeline';
+import {BrandBanner, BrandLogo, brandDefaults} from './brand/Brand';
 
 type Entry = (typeof stories)[number];
 type Props = {timeline: Timeline; music?: string};
@@ -43,5 +44,9 @@ export const RemotionRoot: React.FC = () => (
 				defaultProps={{timeline: s.timeline, music: s.meta.music}}
 			/>
 		))}
+		{/* channel brand kit stills, rendered by scripts/brand.mjs */}
+		{/* 30 frames so poses finish blending; scripts/brand.mjs renders frame 20 */}
+		<Composition id="brand-logo" component={BrandLogo as React.FC<Record<string, unknown>>} durationInFrames={30} fps={30} width={800} height={800} defaultProps={brandDefaults} />
+		<Composition id="brand-banner" component={BrandBanner as React.FC<Record<string, unknown>>} durationInFrames={30} fps={30} width={2048} height={1152} defaultProps={brandDefaults} />
 	</>
 );

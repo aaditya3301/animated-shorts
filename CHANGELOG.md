@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `npm run brand`: renders a channel profile picture (800×800, bulb with a "+1" badge, readable at 48 px) and a banner (2048×1152, name and tagline inside the safe area, two cast members pointing at the title) in the app's own style. Output goes to `out/brand/<name>/`, with a preview that shows the round crop and the safe area.
+- A privacy policy (`PRIVACY.md`) for the Google OAuth consent screen.
+
 ## 0.3.0 "Studio voice" (2026-12-10)
 
 - **ElevenLabs voices** (optional). Connect an API key on the Accounts page; it is stored with DPAPI like the platform tokens. Your ElevenLabs voices (premade, added and cloned) appear first in every voice picker.
